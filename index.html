@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Calcule blocos CIDR, visualize sub-redes IPv4 e IPv6 e aprenda a compactar endereços IPv6.">
+    <meta name="color-scheme" content="dark light">
+    <link rel="icon" href="assets/icons/network.png" type="image/png">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/main.js" defer></script>
+    <title>Subnet Lab · Calculadora de sub-redes</title>
+</head>
+<body>
+    <header class="site-header">
+        <div class="page-width header-content">
+            <a class="brand" href="#calculadora" aria-label="Subnet Lab, calculadora">
+                <span class="brand-mark" aria-hidden="true"><span class="icon icon-network"></span></span>
+                <span>Subnet<span class="brand-accent">Lab</span></span>
+            </a>
+            <nav class="main-nav" aria-label="Ferramentas">
+                <a data-page="calculadora" href="#calculadora" aria-current="page">Calculadora</a>
+                <a data-page="ipv6" href="#ipv6">Compactar IPv6</a>
+            </nav>
+            <div class="header-actions">
+                <button class="button icon-button" id="theme-toggle" type="button" aria-label="Ativar tema claro" title="Ativar tema claro">
+                    <span class="icon icon-sun" aria-hidden="true"></span>
+                </button>
+                <button class="button button-outline share-button" id="share-button" type="button">
+                    <span class="icon icon-share" aria-hidden="true"></span> <span>Compartilhar</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-width main-content">
+        <section id="calculator-page" aria-labelledby="calculator-title">
+            <div class="page-heading">
+                <h1 id="calculator-title">Calculadora de sub-redes</h1>
+                <p>Explore blocos CIDR, conte endereços IP e visualize a divisão da sua rede.</p>
+            </div>
+
+            <form class="surface settings-panel" id="network-form" novalidate>
+                <div class="settings-grid">
+                    <fieldset class="version-field">
+                        <legend>Versão IP</legend>
+                        <div class="version-toggle">
+                            <label><input type="radio" name="family" value="4" checked><span>IPv4</span></label>
+                            <label><input type="radio" name="family" value="6"><span>IPv6</span></label>
+                        </div>
+                    </fieldset>
+                    <div class="field">
+                        <label for="network-address">Endereço IP</label>
+                        <input id="network-address" name="address" type="text" value="192.168.1.0" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="network-hint network-error">
+                    </div>
+                    <div class="field">
+                        <label for="network-prefix">Prefixo CIDR</label>
+                        <select id="network-prefix" name="prefix" aria-describedby="network-error"><option value="24">/24</option></select>
+                    </div>
+                    <div class="field">
+                        <label for="network-mode">Modo</label>
+                        <select id="network-mode" name="mode">
+                            <option value="standard">Padrão</option>
+                            <option value="aws">AWS VPC</option>
+                        </select>
+                    </div>
+                    <button class="button button-primary calculate-button" type="submit">
+                        <span class="icon icon-calculate" aria-hidden="true"></span> Calcular rede
+                    </button>
+                </div>
+                <p class="form-hint" id="network-hint">Você também pode colar um endereço com prefixo, como <code>192.168.1.0/24</code>.</p>
+                <p class="form-error" id="network-error" role="alert" hidden></p>
+            </form>
+
+            <section class="summary-grid" id="network-summary" aria-label="Resumo da rede"></section>
+
+            <section class="visualization" aria-labelledby="visual-title">
+                <div class="visual-heading">
+                    <div>
+                        <h2 id="visual-title">Visualização da rede</h2>
+                        <p id="visual-help">Divida um bloco para explorar suas sub-redes.</p>
+                    </div>
+                    <div class="view-toggle" role="group" aria-label="Modo de visualização">
+                        <button type="button" data-view="graph" aria-pressed="true"><span class="icon icon-network" aria-hidden="true"></span> Gráfico</button>
+                        <button type="button" data-view="tree" aria-pressed="false"><span class="icon icon-list" aria-hidden="true"></span> Árvore</button>
+                        <button type="button" data-view="table" aria-pressed="false"><span class="icon icon-table" aria-hidden="true"></span> Tabela</button>
+                    </div>
+                </div>
+                <div class="surface visualization-panel">
+                    <div id="network-visual" class="network-visual" tabindex="0" role="region" aria-labelledby="visual-title" aria-describedby="visual-help"></div>
+                    <div class="visual-footer">
+                        <div class="legend">
+                            <span><span class="legend-dot legend-root"></span>Rede principal</span>
+                            <span><span class="legend-dot"></span>Sub-rede</span>
+                        </div>
+                        <p id="subnet-count" aria-live="polite"></p>
+                    </div>
+                </div>
+            </section>
+
+            <details class="surface network-guide">
+                <summary>Como interpretar os resultados</summary>
+                <dl>
+                    <div><dt>Prefixo CIDR</dt><dd>O número depois da barra indica quantos bits identificam a rede. Os bits restantes determinam o tamanho do bloco.</dd></div>
+                    <div><dt>Total de endereços</dt><dd>Eleve 2 à quantidade de bits restantes. Uma rede IPv4 <code>/24</code> tem 8 bits livres, então contém <code>2⁸ = 256</code> endereços.</dd></div>
+                    <div><dt>Hosts em IPv4</dt><dd>No modo padrão, o primeiro endereço identifica a rede e o último é o broadcast até <code>/30</code>. Um <code>/31</code> pode usar os dois endereços em um enlace ponto a ponto e um <code>/32</code> identifica um único endereço.</dd></div>
+                    <div><dt>Intervalo IPv6</dt><dd>A calculadora mostra os limites e o total do bloco IPv6. O IPv6 não usa broadcast.</dd></div>
+                    <div><dt>Modo AWS VPC</dt><dd>A reserva padrão abrange os quatro primeiros endereços e o último. Os prefixos IPv4 vão de <code>/16</code> a <code>/28</code>. Em IPv6, vão de <code>/44</code> a <code>/64</code> em passos de quatro bits.</dd></div>
+                </dl>
+            </details>
+        </section>
+
+        <section id="ipv6-page" aria-labelledby="ipv6-title" hidden>
+            <div class="page-heading">
+                <h1 id="ipv6-title">Compactar IPv6</h1>
+                <p>Converta um endereço IPv6 e acompanhe o que muda em cada grupo.</p>
+            </div>
+            <form class="surface settings-panel" id="compression-form" novalidate>
+                <div class="compression-fields">
+                    <div class="field">
+                        <label for="ipv6-address">Endereço IPv6</label>
+                        <input id="ipv6-address" name="address" type="text" value="2001:0db8:0000:0000:0000:ff00:0042:8329" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="compression-error">
+                    </div>
+                    <button class="button button-primary" type="submit"><span class="icon icon-calculate" aria-hidden="true"></span> Compactar endereço</button>
+                </div>
+                <p class="form-error" id="compression-error" role="alert" hidden></p>
+            </form>
+
+            <section aria-label="Formas do endereço" class="compression-results" id="compression-results">
+                <article class="surface address-result">
+                    <div><h2>Endereço compacto</h2><output id="compact-address" for="ipv6-address"></output></div>
+                    <button class="button button-outline copy-button" type="button" data-copy="compact-address"><span class="icon icon-copy" aria-hidden="true"></span> Copiar</button>
+                </article>
+                <article class="surface address-result">
+                    <div><h2>Endereço expandido</h2><output id="expanded-address" for="ipv6-address"></output></div>
+                    <button class="button button-outline copy-button" type="button" data-copy="expanded-address"><span class="icon icon-copy" aria-hidden="true"></span> Copiar</button>
+                </article>
+            </section>
+
+            <section aria-labelledby="compression-title" class="compression-guide surface">
+                <h2 id="compression-title">Como a compactação funciona</h2>
+                <ol class="compression-steps">
+                    <li>
+                        <h3>Expanda o endereço em oito grupos</h3>
+                        <div id="expanded-groups" class="ip-groups"></div>
+                    </li>
+                    <li>
+                        <h3>Retire os zeros à esquerda em cada grupo</h3>
+                        <p>Use letras minúsculas e mantenha um <code>0</code> nos grupos formados só por zeros.</p>
+                        <div id="trimmed-groups" class="ip-groups"></div>
+                    </li>
+                    <li>
+                        <h3>Substitua a maior sequência de grupos zero por <code>::</code></h3>
+                        <p id="compression-explanation"></p>
+                        <code id="compression-final" class="compression-final"></code>
+                    </li>
+                </ol>
+            </section>
+        </section>
+
+        <noscript><p class="form-error">Ative o JavaScript no navegador para calcular e visualizar sub-redes.</p></noscript>
+    </main>
+
+    <dialog class="surface share-dialog" id="copy-dialog" aria-labelledby="copy-title">
+        <form method="dialog">
+            <h2 id="copy-title">Copiar</h2>
+            <p>Selecione e copie o texto abaixo.</p>
+            <input id="copy-value" type="text" readonly aria-label="Texto para copiar">
+            <div class="dialog-actions"><button class="button button-outline">Fechar</button></div>
+        </form>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
