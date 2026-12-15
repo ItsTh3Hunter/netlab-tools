@@ -1,27 +1,29 @@
 # Subnet Lab
 
-Aplicação web didática para calcular endereços IPv4 e IPv6, visualizar blocos e aprender a compactar endereços IPv6.
+Educational web application for calculating IPv4 and IPv6 addresses, viewing blocks and learning how to compress IPv6 addresses.
 
-## Como abrir
+**Problem solved:** doing subnet calculations by hand is slow and error-prone — this tool calculates, visualizes and splits CIDR blocks in the browser.
 
-Abra `index.html` em um navegador atual. A aplicação usa HTML, CSS e JavaScript e funciona localmente, sem instalar dependências. Para compartilhar um link que outras pessoas possam abrir, hospede a pasta em um servidor estático e use **Compartilhar** nessa versão.
+## How to open
 
-## Calculadora
+Open `index.html` in a current browser. The application uses HTML, CSS and JavaScript and runs locally, with no dependencies to install. To share a link that other people can open, host the folder on a static server and use **Share** in that version.
 
-1. Escolha **IPv4** ou **IPv6**.
-2. Digite um endereço e selecione o prefixo. Você também pode colar um bloco CIDR, como `192.168.1.23/24`.
-3. Selecione **Padrão** ou **AWS VPC** e clique em **Calcular rede**.
-4. Explore o resultado em **Gráfico**, **Árvore** ou **Tabela**. Use **Dividir** para criar blocos menores e **Reunir** para voltar ao bloco pai. As notas acompanham o bloco entre as visualizações.
+## Calculator
 
-O bloco IPv4 `192.168.1.0/24` contém 256 endereços, dos quais 254 são utilizáveis no modo padrão. No modo AWS VPC, o mesmo bloco tem 251 IPs disponíveis considerando a reserva padrão. O modo AWS IPv6 divide um bloco em 16 ao avançar quatro bits de prefixo. [Documentação de sub-redes do Amazon VPC](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)
+1. Choose **IPv4** or **IPv6**.
+2. Type an address and select the prefix. You can also paste a CIDR block, such as `192.168.1.23/24`.
+3. Select **Standard** or **AWS VPC** and click **Calculate network**.
+4. Explore the result in **Graph**, **Tree** or **Table**. Use **Split** to create smaller blocks and **Merge** to go back to the parent block. Notes follow the block across views.
 
-O cálculo padrão aceita qualquer prefixo entre `/0` e `/32` no IPv4 e entre `/0` e `/128` no IPv6, incluindo os dois endereços de um IPv4 `/31` em enlaces ponto a ponto. [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021.html)
+The IPv4 block `192.168.1.0/24` contains 256 addresses, of which 254 are usable in standard mode. In AWS VPC mode, the same block has 251 available IPs considering the default reservation. AWS IPv6 mode splits a block into 16 when advancing four prefix bits. [Amazon VPC subnet sizing documentation](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)
 
-## Compactação IPv6
+The standard calculation accepts any prefix between `/0` and `/32` in IPv4 and between `/0` and `/128` in IPv6, including both addresses of an IPv4 `/31` on point-to-point links. [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021.html)
 
-Abra **Compactar IPv6** e informe um endereço. A ferramenta mostra as formas expandida e compacta e destaca a maior sequência de grupos zero. Por exemplo, `2001:0db8:0000:0000:0000:ff00:0042:8329` se torna `2001:db8::ff00:42:8329`. Se houver prefixo, ele aparece nos dois resultados. [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952.html)
+## IPv6 compression
 
-## Estrutura
+Open **Compress IPv6** and enter an address. The tool shows the expanded and compressed forms and highlights the longest run of zero groups. For example, `2001:0db8:0000:0000:0000:ff00:0042:8329` becomes `2001:db8::ff00:42:8329`. If there is a prefix, it appears in both results. [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952.html)
+
+## Structure
 
 ```text
 subnet-calculator/
@@ -39,4 +41,4 @@ subnet-calculator/
 └── LICENSE
 ```
 
-Os nomes de pastas, arquivos de código e classes CSS seguem `kebab-case`. Em JavaScript, variáveis e funções usam `camelCase`, classes usam `PascalCase` e constantes fixas usam `UPPER_SNAKE_CASE`.
+Folder names, code file names and CSS classes follow `kebab-case`. In JavaScript, variables and functions use `camelCase`, classes use `PascalCase` and fixed constants use `UPPER_SNAKE_CASE`.
