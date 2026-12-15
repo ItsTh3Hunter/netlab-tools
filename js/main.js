@@ -244,9 +244,12 @@ function submitNetwork() {
         state.notes.clear();
     }
     state.network = network;
-    setNetworkFields(formatAddress(network.base, family), prefix, family, mode);
+    if (parsed.prefix !== null) {
+        addressInput.value = parsed.address;
+        prefixSelect.value = String(prefix);
+    }
     renderNetwork();
-    if (address !== network.base) showToast(`Endereço de rede ajustado para ${network.cidr}.`);
+    if (address !== network.base) showToast(`O IP informado pertence à rede ${network.cidr}.`);
 }
 
 function renderSummary(network) {

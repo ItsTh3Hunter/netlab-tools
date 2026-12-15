@@ -99,13 +99,75 @@
 
             <details class="surface network-guide">
                 <summary>Como interpretar os resultados</summary>
-                <dl>
-                    <div><dt>Prefixo CIDR</dt><dd>O número depois da barra indica quantos bits identificam a rede. Os bits restantes determinam o tamanho do bloco.</dd></div>
-                    <div><dt>Total de endereços</dt><dd>Eleve 2 à quantidade de bits restantes. Uma rede IPv4 <code>/24</code> tem 8 bits livres, então contém <code>2⁸ = 256</code> endereços.</dd></div>
-                    <div><dt>Hosts em IPv4</dt><dd>No modo padrão, o primeiro endereço identifica a rede e o último é o broadcast até <code>/30</code>. Um <code>/31</code> pode usar os dois endereços em um enlace ponto a ponto e um <code>/32</code> identifica um único endereço.</dd></div>
-                    <div><dt>Intervalo IPv6</dt><dd>A calculadora mostra os limites e o total do bloco IPv6. O IPv6 não usa broadcast.</dd></div>
-                    <div><dt>Modo AWS VPC</dt><dd>A reserva padrão abrange os quatro primeiros endereços e o último. Os prefixos IPv4 vão de <code>/16</code> a <code>/28</code>. Em IPv6, vão de <code>/44</code> a <code>/64</code> em passos de quatro bits.</dd></div>
-                </dl>
+                <div class="network-guide-content">
+                    <section aria-labelledby="guide-cidr">
+                        <h2 id="guide-cidr">O que o prefixo CIDR informa</h2>
+                        <p>Em um endereço com <code>/n</code>, os primeiros <em>n</em> bits, contados da esquerda para a direita, identificam a rede. Eles têm o mesmo valor em todo o bloco. Os bits restantes podem variar. Um endereço IPv4 tem 32 bits e um IPv6 tem 128 bits.</p>
+                        <p>Subtraia o prefixo do tamanho do endereço para obter a quantidade de <strong>bits variáveis</strong>. Como cada um pode valer 0 ou 1, o <strong>total de endereços</strong> é 2 elevado a essa quantidade. O total inclui os endereços reservados.</p>
+                    </section>
+
+                    <section aria-labelledby="guide-ipv4">
+                        <h2 id="guide-ipv4">IPv4 passo a passo</h2>
+                        <p>Para acompanhar, informe <code>192.168.1.77/26</code> no modo <strong>Padrão</strong> e clique em <strong>Calcular rede</strong>.</p>
+                        <ol>
+                            <li>
+                                <strong>Conte os endereços.</strong>
+                                <p>O prefixo fixa 26 dos 32 bits. Sobram <code>32 − 26 = 6</code> bits variáveis, então o bloco tem <code>2<sup>6</sup> = 64</code> endereços.</p>
+                            </li>
+                            <li>
+                                <strong>Monte a máscara.</strong>
+                                <p>Coloque 1 nos 26 bits de rede e 0 nos 6 bits variáveis. Em grupos de 8 bits, a máscara fica <code>11111111.11111111.11111111.11000000</code>. Cada um dos três primeiros grupos vale 255. O último vale <code>128 + 64 = 192</code>, portanto a <strong>Máscara de rede</strong> é <code>255.255.255.192</code>.</p>
+                            </li>
+                            <li>
+                                <strong>Encontre o endereço da rede.</strong>
+                                <p>Zere os bits variáveis do IP. Isso equivale a aplicar a operação lógica AND entre o IP e a máscara, que mantém um bit em 1 quando ele vale 1 nos dois. O último octeto do IP é <code>77 = 01001101</code> em binário. Com a máscara <code>11000000</code>, ele vira <code>01000000</code>, que vale 64. A rede é <code>192.168.1.64/26</code>.</p>
+                            </li>
+                            <li>
+                                <strong>Encontre o último IP e a faixa utilizável.</strong>
+                                <p>Como o primeiro endereço já faz parte da contagem, some <code>64 − 1</code> ao endereço da rede. Neste exemplo, o último octeto fica <code>64 + 63 = 127</code>, então o <strong>Broadcast</strong> é <code>192.168.1.127</code>. Reserve o primeiro endereço para identificar a rede e o último para broadcast. Sobram <code>64 − 2 = 62</code> <strong>Hosts utilizáveis</strong>, de <code>192.168.1.65</code> a <code>192.168.1.126</code>.</p>
+                            </li>
+                        </ol>
+                        <p><strong>Casos especiais.</strong> A regra de subtrair dois vale até <code>/30</code>. Um <code>/31</code> tem dois endereços e ambos podem identificar as pontas de um enlace ponto a ponto. Um <code>/32</code> representa um único endereço. A calculadora exibe um traço no campo <strong>Broadcast</strong> nesses dois casos. <a href="https://www.rfc-editor.org/rfc/rfc3021.html#section-2.1">RFC 3021, seção 2.1</a></p>
+                    </section>
+
+                    <section aria-labelledby="guide-ipv6">
+                        <h2 id="guide-ipv6">IPv6 passo a passo</h2>
+                        <p>No modo <strong>Padrão</strong>, calcule <code>2001:db8:abcd:12::1234/64</code>. Cada grupo hexadecimal representa 16 bits. Nesse <code>/64</code>, os quatro primeiros grupos identificam a rede.</p>
+                        <ol>
+                            <li><strong>Conte os endereços.</strong> Sobram <code>128 − 64 = 64</code> bits variáveis, então o <strong>Total de endereços</strong> é <code>2<sup>64</sup> = 18.446.744.073.709.551.616</code>.</li>
+                            <li><strong>Encontre o primeiro endereço.</strong> Coloque 0 em todos os bits variáveis. Os quatro últimos grupos ficam zerados, resultando em <code>2001:db8:abcd:12::</code>.</li>
+                            <li><strong>Encontre o último endereço.</strong> Coloque 1 em todos os bits variáveis. Cada um dos quatro últimos grupos vira <code>ffff</code>, resultando em <code>2001:db8:abcd:12:ffff:ffff:ffff:ffff</code>.</li>
+                        </ol>
+                        <p>No IPv6, os resultados mostram os dois limites do bloco e a contagem total. O protocolo usa multicast para endereçar grupos e dispensa um endereço de broadcast. <a href="https://www.rfc-editor.org/rfc/rfc4291.html#section-2">RFC 4291, seção 2</a></p>
+                    </section>
+
+                    <section aria-labelledby="guide-aws">
+                        <h2 id="guide-aws">Como o modo AWS VPC calcula os IPs disponíveis</h2>
+                        <p>O modo aplica a reserva padrão da AWS para IPv4 e IPv6. Ele desconta os quatro primeiros endereços e o último. Assim, <strong>IPs disponíveis</strong> é o total menos 5. A faixa utilizável começa no endereço de rede mais 4 e termina um endereço antes do fim do bloco.</p>
+                        <p>No exemplo <code>192.168.1.64/26</code>, o total continua em 64. O modo reserva de <code>192.168.1.64</code> a <code>192.168.1.67</code> e também <code>192.168.1.127</code>. Sobram <code>64 − 5 = 59</code> IPs disponíveis, de <code>192.168.1.68</code> a <code>192.168.1.126</code>.</p>
+                        <p>O modo aceita prefixos de <code>/16</code> a <code>/28</code> em IPv4. Em IPv6, aceita de <code>/44</code> a <code>/64</code> em passos de 4 bits. <a href="https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html">Documentação de sub-redes do Amazon VPC</a></p>
+                    </section>
+
+                    <section aria-labelledby="guide-split">
+                        <h2 id="guide-split">O que acontece ao dividir um bloco</h2>
+                        <p>Ao clicar em <strong>Dividir</strong>, o próximo prefixo fixa mais bits. Cada bit acrescentado duplica a quantidade de sub-redes e reduz pela metade o tamanho de cada uma. O modo Padrão e o AWS IPv4 avançam 1 bit e geram 2 sub-redes. O AWS IPv6 avança 4 bits e gera <code>2<sup>4</sup> = 16</code> sub-redes.</p>
+                        <p>No modo Padrão, dividir <code>192.168.1.64/26</code> gera dois blocos de 32 endereços.</p>
+                        <ul>
+                            <li><code>192.168.1.64/27</code> cobre de <code>192.168.1.64</code> a <code>192.168.1.95</code>.</li>
+                            <li><code>192.168.1.96/27</code> cobre de <code>192.168.1.96</code> a <code>192.168.1.127</code>.</li>
+                        </ul>
+                        <p>As duas faixas cobrem o bloco original sem sobreposição. Cada sub-rede tem seu próprio endereço de rede e broadcast, por isso oferece <code>32 − 2 = 30</code> hosts utilizáveis. O contador de <strong>blocos finais</strong> mostra quantos blocos estão sem subdivisões. <strong>Reunir</strong> recolhe as subdivisões do bloco selecionado.</p>
+                    </section>
+
+                    <section aria-labelledby="guide-practice">
+                        <h2 id="guide-practice">Pratique com outro endereço</h2>
+                        <p>Antes de calcular <code>192.168.1.150/26</code> no modo Padrão, encontre a rede, o broadcast e a faixa de hosts utilizáveis.</p>
+                        <details>
+                            <summary>Conferir a resposta</summary>
+                            <p>Os blocos <code>/26</code> têm 64 endereços. O octeto 150 cai entre 128 e 191. A rede é <code>192.168.1.128/26</code>, o broadcast é <code>192.168.1.191</code> e os 62 hosts utilizáveis vão de <code>192.168.1.129</code> a <code>192.168.1.190</code>.</p>
+                        </details>
+                    </section>
+                </div>
             </details>
         </section>
 
