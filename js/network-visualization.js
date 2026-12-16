@@ -1,0 +1,202 @@
+"use strict";
+
+const NetworkVisualization = (() => {
+    const { find, all, addressMarkup, addressRange } = Ui;
+    const container = find("#network-visual");
+    const tabs = all("[data-view]");
+    const zoomTools = find("#graph-tools");
+    const finalOnly = find("#final-only");
+    let graph;
+    let zoom = 1;
+    let fitting = false;
+
+    function action(node) {
+        const join = node.children.length > 0;
+        if (!join && !SubnetPlan.canSplit(node)) return "";
+        const description = join ? `Reunir sub-redes de ${node.cidr}` : `Dividir ${node.cidr}`;
+        return `<button type="button" class="button subnet-action" data-path="${node.path}" data-action="${join ? "join" : "split"}" aria-label="${description}">${join ? "Reunir" : "Dividir"}</button>`;
+    }
+
+    function note(node) {
+        return `<input type="text" class="subnet-note" data-note="${node.path}" maxlength="${SubnetPlan.noteLimit}" placeholder="Adicionar nota…" aria-label="Nota para ${node.cidr}">`;
+    }
+
+    function card(node, style = "") {
+        const { family, base, last, firstUsable, lastUsable, mode } = node;
+        const address = value => Ip.format(value, family);
+        const range = (first, end) => addressRange(first, end, family);
+        const usable = family === 4 || mode === "aws";
+        const rows = family === 4 ? [["Faixa", range(base, last)]] : [["Início", address(base)], ["Fim", address(last)]];
+        if (usable) {
+            if (family === 4) rows.push(["Utilizável", range(firstUsable, lastUsable)]);
+            else rows.push(["Útil de", address(firstUsable)], ["Útil até", address(lastUsable)]);
+        }
+        const amount = Ip.number.format(usable ? node.usable : node.total);
+        const amountLabel = mode === "aws" ? "IPs úteis" : usable ? "Hosts" : "Total";
+        return `<article class="subnet-card${node.path ? "" : " subnet-root"}${style ? " graph-item" : ""}"${style}>
+            <div class="subnet-heading"><h3 class="ip-address">${addressMarkup(node.cidr)}</h3>${action(node)}</div>
+            <dl class="subnet-details">
+                ${rows.map(([label, value]) => `<div><dt>${label}</dt><dd class="ip-address">${addressMarkup(value)}</dd></div>`).join("")}
+                <div><dt>${amountLabel}</dt><dd class="subnet-amount">${amount}</dd></div>
+                ${node.demand ? `<div><dt>Demanda</dt><dd>${Ip.number.format(BigInt(node.demand))} hosts</dd></div>` : ""}
+            </dl>
+            ${note(node)}
+        </article>`;
+    }
+
+    function drawGraph({ root, nodes }) {
+        const preferred = root.family === 4 ? 330 : 400;
+        const cardWidth = Math.min(preferred, Math.max(246, container.clientWidth - 24));
+        const rowGap = 22;
+        const columnGap = 24;
+        const padding = 12;
+        let leafIndex = 0;
+        let maxDepth = 0;
+
+        function place(node) {
+            maxDepth = Math.max(maxDepth, node.path.length);
+            if (!node.children.length) {
+                node.x = leafIndex * (cardWidth + columnGap);
+                leafIndex++;
+                return;
+            }
+            node.children.forEach(place);
+            node.x = (node.children[0].x + node.children.at(-1).x) / 2;
+        }
+        place(root);
+        const span = (leafIndex - 1) * (cardWidth + columnGap);
+        const width = span + cardWidth + padding * 2;
+        const center = node => node.x - span / 2;
+        const cards = nodes.map(node => card(node, ` style="--left:${center(node) - cardWidth / 2}px"`)).join("");
+        container.innerHTML = `<div class="graph-stage"><div class="graph-canvas" style="--graph-width:${width}px;--card-width:${cardWidth}px"><div class="graph-lines"></div>${cards}</div></div>`;
+        const cardElements = [...container.querySelectorAll(".subnet-card")];
+        const heights = Array(maxDepth + 1).fill(0);
+        cardElements.forEach((element, index) => {
+            const depth = nodes[index].path.length;
+            heights[depth] = Math.max(heights[depth], element.offsetHeight);
+        });
+        const tops = [padding];
+        for (let index = 1; index <= maxDepth; index++) tops.push(tops[index - 1] + heights[index - 1] + rowGap);
+        const height = tops.at(-1) + heights.at(-1) + padding;
+        cardElements.forEach((element, index) => {
+            const depth = nodes[index].path.length;
+            element.style.setProperty("--top", `${tops[depth]}px`);
+            element.style.minHeight = `${heights[depth]}px`;
+        });
+
+        const connector = (x, y, w, h) => `<span class="graph-item graph-connector" aria-hidden="true" style="--left:${x}px;--top:${y}px;width:${w}px;height:${h}px"></span>`;
+        container.querySelector(".graph-lines").innerHTML = nodes.flatMap(node => {
+            if (!node.children.length) return [];
+            const depth = node.path.length;
+            const bottom = tops[depth] + heights[depth];
+            const midpoint = bottom + rowGap / 2;
+            const left = center(node.children[0]);
+            const right = center(node.children.at(-1));
+            return [
+                connector(center(node), bottom, 1, rowGap / 2),
+                connector(left, midpoint, right - left + 1, 1),
+                ...node.children.map(child => connector(center(child), midpoint, 1, rowGap / 2)),
+            ];
+        }).join("");
+        graph = { width, height, rootOffset: center(root), stage: container.firstElementChild };
+        applyZoom();
+    }
+
+    function applyZoom() {
+        if (!graph) return;
+        const scale = fitting ? Math.min(1, container.clientWidth / graph.width, 600 / graph.height) : zoom;
+        graph.stage.style.setProperty("--zoom", scale);
+        graph.stage.style.setProperty("--stage-width", `${Math.ceil(graph.width * scale)}px`);
+        graph.stage.style.height = `${Math.ceil(graph.height * scale)}px`;
+        container.scrollLeft = graph.stage.clientWidth / 2 + graph.rootOffset * scale - container.clientWidth / 2;
+        container.scrollTop = 0;
+        find("#zoom-value").textContent = `${Math.max(1, Math.round(scale * 100))}%`;
+        find('[data-zoom="out"]').disabled = scale <= 0.25;
+        find('[data-zoom="in"]').disabled = scale >= 2;
+        find('[data-zoom="fit"]').setAttribute("aria-pressed", String(fitting));
+    }
+
+    function setZoom(command) {
+        if (!graph) return;
+        if (command === "fit") {
+            fitting = true;
+        } else {
+            const current = Number(graph.stage.style.getPropertyValue("--zoom")) || 1;
+            fitting = false;
+            if (command === "reset") zoom = 1;
+            else zoom = Math.min(2, Math.max(0.25, current + (command === "in" ? 0.15 : -0.15)));
+        }
+        applyZoom();
+    }
+
+    function tree(root) {
+        function branch(node) {
+            return `<li>${card(node)}${node.children.length ? `<ul>${node.children.map(branch).join("")}</ul>` : ""}</li>`;
+        }
+        return `<ul class="tree-list">${branch(root)}</ul>`;
+    }
+
+    function table(root, nodes, filtered) {
+        const showUsable = root.family === 4 || root.mode === "aws";
+        const rows = nodes.map(node => {
+            const { family, children, path } = node;
+            const role = children.length ? "Pai" : "Final";
+            const depth = filtered ? 0 : Math.min(path.length, 8);
+            const count = Ip.number.format(showUsable ? node.usable : node.total);
+            return `<tr class="${path ? "" : "table-root"}${children.length ? " table-parent" : ""}">
+                <th scope="row" style="--depth:${depth}"><div class="table-label"><span class="ip-value ip-address">${addressMarkup(node.cidr)}</span><span class="block-role">${role}</span></div></th>
+                <td class="ip-value ip-address">${addressMarkup(addressRange(node.base, node.last, family))}</td>
+                ${showUsable ? `<td class="ip-value ip-address">${addressMarkup(addressRange(node.firstUsable, node.lastUsable, family))}</td>` : ""}
+                <td class="ip-value">${count}</td><td>${node.demand ?? "—"}</td><td>${note(node)}</td><td>${action(node)}</td>
+            </tr>`;
+        }).join("");
+        const countLabel = root.mode === "aws" ? "IPs disponíveis" : showUsable ? "Hosts" : "Total";
+        return `<table class="subnet-table"><thead><tr><th scope="col">Bloco</th><th scope="col">Intervalo</th>
+            ${showUsable ? '<th scope="col">Faixa utilizável</th>' : ""}<th scope="col">${countLabel}</th>
+            <th scope="col">Demanda</th><th scope="col">Nota</th><th scope="col">Ação</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function render(plan, notes, view, filtered, focusPath) {
+        const previousAction = focusPath === undefined ? null : container.querySelector(`[data-path="${focusPath}"]`);
+        const previousLeft = previousAction?.getBoundingClientRect().left;
+        const previousTop = container.scrollTop;
+        for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
+        container.dataset.view = view;
+        zoomTools.hidden = view !== "graph";
+        finalOnly.closest("label").hidden = view !== "table";
+        finalOnly.checked = filtered;
+
+        graph = null;
+        if (view === "graph") drawGraph(plan);
+        if (view === "tree") container.innerHTML = tree(plan.root);
+        if (view === "table") container.innerHTML = table(plan.root, filtered ? plan.leaves : plan.nodes, filtered);
+        for (const input of container.querySelectorAll("[data-note]")) input.value = notes.get(input.dataset.note) ?? "";
+        const target = find("#plan-target");
+        const selection = target.value;
+        target.replaceChildren(...plan.leaves.map(node => new Option(node.cidr, node.path)));
+        if (plan.leaves.some(node => node.path === selection)) target.value = selection;
+
+        if (focusPath === undefined) container.scrollTop = 0;
+        else {
+            container.scrollTop = previousTop;
+            const button = container.querySelector(`[data-path="${focusPath}"]`);
+            if (view === "graph" && button && previousLeft !== undefined) {
+                container.scrollLeft += button.getBoundingClientRect().left - previousLeft;
+            }
+            const fallback = container.querySelector(`[data-note^="${focusPath}"]`);
+            (button ?? fallback ?? container).focus({ preventScroll: true });
+        }
+        const count = plan.leaves.length;
+        find("#subnet-count").textContent = count === 1 ? "1 bloco final" : `${Ip.number.format(count)} blocos finais`;
+        find("#table-help").hidden = view !== "table" || filtered;
+    }
+
+    function clear() {
+        graph = null;
+        container.replaceChildren();
+        find("#subnet-count").textContent = "";
+        find("#plan-target").replaceChildren();
+    }
+
+    return { render, clear, setZoom };
+})();

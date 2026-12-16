@@ -12,8 +12,11 @@ Open `index.html` in a current browser. The application uses HTML, CSS and JavaS
 
 1. Choose **IPv4** or **IPv6**.
 2. Type an address and select the prefix. You can also paste a CIDR block, such as `192.168.1.23/24`.
-3. Select **Standard** or **AWS VPC** and click **Calculate network**.
-4. Explore the result in **Graph**, **Tree** or **Table**. Use **Split** to create smaller blocks and **Merge** to go back to the parent block. Notes follow the block across views.
+3. Select **Standard** or **AWS VPC**. Mode, prefix and IP version changes recalculate automatically. Click **Calculate network** after editing the address.
+4. Explore the result in **Graph**, **Tree** or **Table**. Use **Split** to create smaller blocks and **Merge** to go back to the parent block. The subdivision planner also accepts a count of equal blocks or host requirements for IPv4 VLSM.
+5. Copy the CIDR or summary, or download the final blocks as CSV or Markdown. Use the previous and next block buttons or compare the result with a second CIDR.
+
+The browser saves the last configuration, notes and subdivisions by network and mode. Use **Undo** to go back after a calculation changes the network or after editing a subdivision. Shared links carry the calculated configuration and subdivisions. Include notes only when you want recipients to see them.
 
 The IPv4 block `192.168.1.0/24` contains 256 addresses, of which 254 are usable in standard mode. In AWS VPC mode, the same block has 251 available IPs considering the default reservation. AWS IPv6 mode splits a block into 16 when advancing four prefix bits. [Amazon VPC subnet sizing documentation](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)
 
@@ -34,7 +37,14 @@ subnet-calculator/
 ├── css/
 │   └── style.css
 ├── js/
-│   └── main.js
+│   ├── calculator.js
+│   ├── compression.js
+│   ├── ip.js
+│   ├── main.js
+│   ├── network-summary.js
+│   ├── network-visualization.js
+│   ├── subnet-plan.js
+│   └── ui.js
 ├── index.html
 ├── README.md
 ├── .gitignore

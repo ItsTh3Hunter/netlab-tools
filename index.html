@@ -7,14 +7,35 @@
     <meta name="color-scheme" content="dark light">
     <link rel="icon" href="assets/icons/network.png" type="image/png">
     <link rel="stylesheet" href="css/style.css">
+    <script src="js/ip.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script src="js/subnet-plan.js" defer></script>
+    <script src="js/network-summary.js" defer></script>
+    <script src="js/network-visualization.js" defer></script>
+    <script src="js/calculator.js" defer></script>
+    <script src="js/compression.js" defer></script>
     <script src="js/main.js" defer></script>
     <title>Subnet Lab · Calculadora de sub-redes</title>
 </head>
 <body>
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-network" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M12 7v5m-7 4v-4h14v4"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/></symbol>
+        <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+        <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/></symbol>
+        <symbol id="icon-share" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></symbol>
+        <symbol id="icon-calculate" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8m-8 5h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></symbol>
+        <symbol id="icon-list" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1m-1 7h1m-1 7h1"/></symbol>
+        <symbol id="icon-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18m-12-5v11"/></symbol>
+        <symbol id="icon-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
+        <symbol id="icon-host" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5m-4 0h8"/></symbol>
+        <symbol id="icon-prefix" viewBox="0 0 24 24"><path d="M4 9h16M3 15h16M10 4 7 20M17 4l-3 16"/></symbol>
+        <symbol id="icon-broadcast" viewBox="0 0 24 24"><path d="M3 7a13 13 0 0 1 18 0M6 11a9 9 0 0 1 12 0m-9 4a4 4 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/></symbol>
+        <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+    </svg>
     <header class="site-header">
         <div class="page-width header-content">
             <a class="brand" href="#calculadora" aria-label="Subnet Lab, calculadora">
-                <span class="brand-mark" aria-hidden="true"><span class="icon icon-network"></span></span>
+                <span class="brand-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-network"></use></svg></span>
                 <span>Subnet<span class="brand-accent">Lab</span></span>
             </a>
             <nav class="main-nav" aria-label="Ferramentas">
@@ -23,10 +44,10 @@
             </nav>
             <div class="header-actions">
                 <button class="button icon-button" id="theme-toggle" type="button" aria-label="Ativar tema claro" title="Ativar tema claro">
-                    <span class="icon icon-sun" aria-hidden="true"></span>
+                    <svg class="icon" aria-hidden="true"><use href="#icon-sun"></use></svg>
                 </button>
                 <button class="button button-outline share-button" id="share-button" type="button">
-                    <span class="icon icon-share" aria-hidden="true"></span> <span>Compartilhar</span>
+                    <svg class="icon" aria-hidden="true"><use href="#icon-share"></use></svg> <span>Compartilhar</span>
                 </button>
             </div>
         </div>
@@ -64,38 +85,106 @@
                         </select>
                     </div>
                     <button class="button button-primary calculate-button" type="submit">
-                        <span class="icon icon-calculate" aria-hidden="true"></span> Calcular rede
+                        <svg class="icon" aria-hidden="true"><use href="#icon-calculate"></use></svg> Calcular rede
                     </button>
                 </div>
                 <p class="form-hint" id="network-hint">Você também pode colar um endereço com prefixo, como <code>192.168.1.0/24</code>.</p>
                 <p class="form-error" id="network-error" role="alert" hidden></p>
+                <p class="form-hint" id="network-pending" role="status" hidden></p>
             </form>
 
-            <section class="summary-grid" id="network-summary" aria-label="Resumo da rede"></section>
+            <div class="workspace-toolbar">
+                <p id="save-status" role="status"></p>
+                <div class="toolbar-actions">
+                    <button type="button" class="button button-outline" id="undo-network" disabled>Desfazer</button>
+                    <button type="button" class="button button-outline" id="restore-example">Restaurar exemplo</button>
+                </div>
+            </div>
 
-            <section class="visualization" aria-labelledby="visual-title">
-                <div class="visual-heading">
-                    <div>
-                        <h2 id="visual-title">Visualização da rede</h2>
-                        <p id="visual-help">Divida um bloco para explorar suas sub-redes.</p>
+            <div id="network-results" hidden>
+                <section class="surface network-hero" id="network-hero" aria-label="Rede e intervalo"></section>
+                <section class="summary-grid" id="network-summary" aria-label="Resumo da rede"></section>
+                <div class="result-tools">
+                    <div class="toolbar-actions" aria-label="Navegar entre blocos">
+                        <button type="button" class="button button-outline" id="previous-network">Bloco anterior</button>
+                        <button type="button" class="button button-outline" id="next-network">Próximo bloco</button>
                     </div>
-                    <div class="view-toggle" role="group" aria-label="Modo de visualização">
-                        <button type="button" data-view="graph" aria-pressed="true"><span class="icon icon-network" aria-hidden="true"></span> Gráfico</button>
-                        <button type="button" data-view="tree" aria-pressed="false"><span class="icon icon-list" aria-hidden="true"></span> Árvore</button>
-                        <button type="button" data-view="table" aria-pressed="false"><span class="icon icon-table" aria-hidden="true"></span> Tabela</button>
+                    <div class="toolbar-actions" aria-label="Exportar resultado">
+                        <button type="button" class="button button-outline" data-output="summary">Copiar resumo</button>
+                        <button type="button" class="button button-outline" data-output="csv">Baixar CSV</button>
+                        <button type="button" class="button button-outline" data-output="markdown">Baixar Markdown</button>
                     </div>
                 </div>
-                <div class="surface visualization-panel">
-                    <div id="network-visual" class="network-visual" tabindex="0" role="region" aria-labelledby="visual-title" aria-describedby="visual-help"></div>
-                    <div class="visual-footer">
-                        <div class="legend">
-                            <span><span class="legend-dot legend-root"></span>Rede principal</span>
-                            <span><span class="legend-dot"></span>Sub-rede</span>
+                <section class="visualization" aria-labelledby="visual-title">
+                    <div class="visual-heading">
+                        <div>
+                            <h2 id="visual-title">Visualização da rede</h2>
+                            <p id="visual-help">Divida um bloco para explorar suas sub-redes.</p>
                         </div>
-                        <p id="subnet-count" aria-live="polite"></p>
+                        <div class="view-toggle" role="group" aria-label="Modo de visualização">
+                            <button type="button" data-view="graph" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#icon-network"></use></svg> Gráfico</button>
+                            <button type="button" data-view="tree" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg> Árvore</button>
+                            <button type="button" data-view="table" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-table"></use></svg> Tabela</button>
+                        </div>
                     </div>
-                </div>
-            </section>
+                    <div class="visual-controls">
+                        <div id="graph-tools" class="toolbar-actions" role="group" aria-label="Zoom do gráfico">
+                            <button type="button" class="button button-outline icon-button" data-zoom="out" aria-label="Diminuir zoom">−</button>
+                            <output id="zoom-value" aria-label="Zoom do gráfico"></output>
+                            <button type="button" class="button button-outline icon-button" data-zoom="in" aria-label="Aumentar zoom">+</button>
+                            <button type="button" class="button button-outline" data-zoom="fit" aria-pressed="false">Ajustar à tela</button>
+                            <button type="button" class="button button-outline" data-zoom="reset">Redefinir visão</button>
+                        </div>
+                        <label class="check-option" hidden><input id="final-only" type="checkbox"> Só blocos finais</label>
+                        <p id="table-help" class="form-hint" hidden>Para somar endereços ou hosts, use só os blocos finais. Os blocos pais já incluem seus filhos.</p>
+                    </div>
+                    <div class="surface visualization-panel">
+                        <div id="network-visual" class="network-visual" tabindex="0" role="region" aria-labelledby="visual-title" aria-describedby="visual-help"></div>
+                        <div class="visual-footer">
+                            <div class="legend">
+                                <span><span class="legend-dot legend-root"></span>Rede principal</span>
+                                <span><span class="legend-dot"></span>Sub-rede</span>
+                            </div>
+                            <p id="subnet-count" aria-live="polite"></p>
+                        </div>
+                    </div>
+                </section>
+                <details class="surface tool-details">
+                    <summary>Planejar subdivisões</summary>
+                    <form id="plan-form" class="tool-content compact-form" novalidate>
+                        <div class="field">
+                            <label for="plan-target">Bloco final</label>
+                            <select id="plan-target"></select>
+                        </div>
+                        <div class="field">
+                            <label for="plan-method">Dividir por</label>
+                            <select id="plan-method"><option value="quantity">Quantidade de sub-redes</option><option value="hosts">Hosts necessários (VLSM)</option></select>
+                        </div>
+                        <div class="field">
+                            <label id="plan-request-label" for="plan-request">Quantidade desejada</label>
+                            <input id="plan-request" type="text" inputmode="numeric" placeholder="8" autocomplete="off" aria-describedby="plan-hint plan-error">
+                        </div>
+                        <button type="submit" class="button button-outline">Aplicar divisão</button>
+                        <p class="form-hint" id="plan-hint"></p>
+                        <p class="form-error" id="plan-error" role="alert" hidden></p>
+                    </form>
+                </details>
+                <details class="surface tool-details">
+                    <summary id="network-binary-label">Binário e detalhes da rede</summary>
+                    <div id="network-binary" class="tool-content"></div>
+                </details>
+                <details class="surface tool-details">
+                    <summary>Comparar sobreposição</summary>
+                    <form id="overlap-form" class="tool-content compact-form" novalidate>
+                        <div class="field">
+                            <label for="overlap-address">Segundo bloco CIDR</label>
+                            <input id="overlap-address" type="text" placeholder="192.168.1.128/25" spellcheck="false" autocomplete="off" aria-describedby="overlap-result">
+                        </div>
+                        <button type="submit" class="button button-outline">Comparar</button>
+                        <p id="overlap-result" class="form-hint" role="status"></p>
+                    </form>
+                </details>
+            </div>
 
             <details class="surface network-guide">
                 <summary>Como interpretar os resultados</summary>
@@ -108,7 +197,8 @@
 
                     <section aria-labelledby="guide-ipv4">
                         <h2 id="guide-ipv4">IPv4 passo a passo</h2>
-                        <p>Para acompanhar, informe <code>192.168.1.77/26</code> no modo <strong>Padrão</strong> e clique em <strong>Calcular rede</strong>.</p>
+                        <p>Use este exemplo no modo <strong>Padrão</strong>.</p>
+                        <button class="button button-outline guide-example" type="button" data-example="192.168.1.77/26">Testar 192.168.1.77/26</button>
                         <ol>
                             <li>
                                 <strong>Conte os endereços.</strong>
@@ -132,7 +222,8 @@
 
                     <section aria-labelledby="guide-ipv6">
                         <h2 id="guide-ipv6">IPv6 passo a passo</h2>
-                        <p>No modo <strong>Padrão</strong>, calcule <code>2001:db8:abcd:12::1234/64</code>. Cada grupo hexadecimal representa 16 bits. Nesse <code>/64</code>, os quatro primeiros grupos identificam a rede.</p>
+                        <p>Cada grupo hexadecimal representa 16 bits. Nesse <code>/64</code>, os quatro primeiros grupos identificam a rede.</p>
+                        <button class="button button-outline guide-example" type="button" data-example="2001:db8:abcd:12::1234/64">Testar 2001:db8:abcd:12::1234/64</button>
                         <ol>
                             <li><strong>Conte os endereços.</strong> Sobram <code>128 − 64 = 64</code> bits variáveis, então o <strong>Total de endereços</strong> é <code>2<sup>64</sup> = 18.446.744.073.709.551.616</code>.</li>
                             <li><strong>Encontre o primeiro endereço.</strong> Coloque 0 em todos os bits variáveis. Os quatro últimos grupos ficam zerados, resultando em <code>2001:db8:abcd:12::</code>.</li>
@@ -145,6 +236,7 @@
                         <h2 id="guide-aws">Como o modo AWS VPC calcula os IPs disponíveis</h2>
                         <p>O modo aplica a reserva padrão da AWS para IPv4 e IPv6. Ele desconta os quatro primeiros endereços e o último. Assim, <strong>IPs disponíveis</strong> é o total menos 5. A faixa utilizável começa no endereço de rede mais 4 e termina um endereço antes do fim do bloco.</p>
                         <p>No exemplo <code>192.168.1.64/26</code>, o total continua em 64. O modo reserva de <code>192.168.1.64</code> a <code>192.168.1.67</code> e também <code>192.168.1.127</code>. Sobram <code>64 − 5 = 59</code> IPs disponíveis, de <code>192.168.1.68</code> a <code>192.168.1.126</code>.</p>
+                        <button class="button button-outline guide-example" type="button" data-example="192.168.1.64/26" data-example-mode="aws">Testar no modo AWS VPC</button>
                         <p>O modo aceita prefixos de <code>/16</code> a <code>/28</code> em IPv4. Em IPv6, aceita de <code>/44</code> a <code>/64</code> em passos de 4 bits. <a href="https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html">Documentação de sub-redes do Amazon VPC</a></p>
                     </section>
 
@@ -162,6 +254,7 @@
                     <section aria-labelledby="guide-practice">
                         <h2 id="guide-practice">Pratique com outro endereço</h2>
                         <p>Antes de calcular <code>192.168.1.150/26</code> no modo Padrão, encontre a rede, o broadcast e a faixa de hosts utilizáveis.</p>
+                        <button class="button button-outline guide-example" type="button" data-example="192.168.1.150/26">Testar 192.168.1.150/26</button>
                         <details>
                             <summary>Conferir a resposta</summary>
                             <p>Os blocos <code>/26</code> têm 64 endereços. O octeto 150 cai entre 128 e 191. A rede é <code>192.168.1.128/26</code>, o broadcast é <code>192.168.1.191</code> e os 62 hosts utilizáveis vão de <code>192.168.1.129</code> a <code>192.168.1.190</code>.</p>
@@ -182,23 +275,24 @@
                         <label for="ipv6-address">Endereço IPv6</label>
                         <input id="ipv6-address" name="address" type="text" value="2001:0db8:0000:0000:0000:ff00:0042:8329" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="compression-error">
                     </div>
-                    <button class="button button-primary" type="submit"><span class="icon icon-calculate" aria-hidden="true"></span> Compactar endereço</button>
+                    <button class="button button-primary" type="submit"><svg class="icon" aria-hidden="true"><use href="#icon-calculate"></use></svg> Compactar endereço</button>
                 </div>
                 <p class="form-error" id="compression-error" role="alert" hidden></p>
+                <p class="form-hint" id="compression-pending" role="status" hidden>Compacte o endereço para atualizar o resultado.</p>
             </form>
 
-            <section aria-label="Formas do endereço" class="compression-results" id="compression-results">
+            <section aria-label="Formas do endereço" class="compression-results" id="compression-results" hidden>
                 <article class="surface address-result">
                     <div><h2>Endereço compacto</h2><output id="compact-address" for="ipv6-address"></output></div>
-                    <button class="button button-outline copy-button" type="button" data-copy="compact-address"><span class="icon icon-copy" aria-hidden="true"></span> Copiar</button>
+                    <button class="button button-outline copy-button" type="button" data-copy="compact-address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg> Copiar</button>
                 </article>
                 <article class="surface address-result">
                     <div><h2>Endereço expandido</h2><output id="expanded-address" for="ipv6-address"></output></div>
-                    <button class="button button-outline copy-button" type="button" data-copy="expanded-address"><span class="icon icon-copy" aria-hidden="true"></span> Copiar</button>
+                    <button class="button button-outline copy-button" type="button" data-copy="expanded-address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg> Copiar</button>
                 </article>
             </section>
 
-            <section aria-labelledby="compression-title" class="compression-guide surface">
+            <section aria-labelledby="compression-title" class="compression-guide surface" id="compression-guide" hidden>
                 <h2 id="compression-title">Como a compactação funciona</h2>
                 <ol class="compression-steps">
                     <li>
@@ -222,11 +316,22 @@
         <noscript><p class="form-error">Ative o JavaScript no navegador para calcular e visualizar sub-redes.</p></noscript>
     </main>
 
+    <dialog class="surface share-dialog" id="share-dialog" aria-labelledby="share-title">
+        <form method="dialog">
+            <h2 id="share-title">Compartilhar configuração</h2>
+            <p>O link contém a configuração calculada e as subdivisões. Quem abrir o link vê as notas se você as incluir.</p>
+            <label class="check-option"><input id="share-notes" type="checkbox"> Incluir minhas notas no link</label>
+            <div class="dialog-actions">
+                <button class="button button-outline" value="cancel">Cancelar</button>
+                <button class="button button-primary" id="copy-share-link" value="copy">Copiar link</button>
+            </div>
+        </form>
+    </dialog>
     <dialog class="surface share-dialog" id="copy-dialog" aria-labelledby="copy-title">
         <form method="dialog">
             <h2 id="copy-title">Copiar</h2>
             <p>Selecione e copie o texto abaixo.</p>
-            <input id="copy-value" type="text" readonly aria-label="Texto para copiar">
+            <textarea id="copy-value" rows="5" readonly aria-label="Texto para copiar"></textarea>
             <div class="dialog-actions"><button class="button button-outline">Fechar</button></div>
         </form>
     </dialog>
