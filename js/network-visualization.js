@@ -6,6 +6,8 @@ const NetworkVisualization = (() => {
     const tabs = all("[data-view]");
     const zoomTools = find("#graph-tools");
     const finalOnly = find("#final-only");
+    const minimumZoom = 0.25;
+    const maximumZoom = 2;
     let graph;
     let zoom = 1;
     let fitting = false;
@@ -98,22 +100,44 @@ const NetworkVisualization = (() => {
                 ...node.children.map(child => connector(center(child), midpoint, 1, rowGap / 2)),
             ];
         }).join("");
-        graph = { width, height, rootOffset: center(root), stage: container.firstElementChild };
+        const stage = container.firstElementChild;
+        graph = { width, height, rootOffset: center(root), stage, canvas: stage.firstElementChild, scale: 1 };
         applyZoom();
     }
 
-    function applyZoom() {
+    function applyZoom(anchor) {
         if (!graph) return;
+        const before = anchor && graph.canvas.getBoundingClientRect();
+        const previousScale = graph.scale;
         const scale = fitting ? Math.min(1, container.clientWidth / graph.width, 600 / graph.height) : zoom;
+        graph.scale = scale;
         graph.stage.style.setProperty("--zoom", scale);
         graph.stage.style.setProperty("--stage-width", `${Math.ceil(graph.width * scale)}px`);
         graph.stage.style.height = `${Math.ceil(graph.height * scale)}px`;
-        container.scrollLeft = graph.stage.clientWidth / 2 + graph.rootOffset * scale - container.clientWidth / 2;
-        container.scrollTop = 0;
+        if (before) {
+            const after = graph.canvas.getBoundingClientRect();
+            const ratio = scale / previousScale;
+            const { clientX, clientY } = anchor;
+            container.scrollBy(
+                after.left + (clientX - before.left) * ratio - clientX,
+                after.top + (clientY - before.top) * ratio - clientY,
+            );
+        } else {
+            container.scrollLeft = graph.stage.clientWidth / 2 + graph.rootOffset * scale - container.clientWidth / 2;
+            container.scrollTop = 0;
+        }
         find("#zoom-value").textContent = `${Math.max(1, Math.round(scale * 100))}%`;
-        find('[data-zoom="out"]').disabled = scale <= 0.25;
-        find('[data-zoom="in"]').disabled = scale >= 2;
+        find('[data-zoom="out"]').disabled = scale <= minimumZoom;
+        find('[data-zoom="in"]').disabled = scale >= maximumZoom;
         find('[data-zoom="fit"]').setAttribute("aria-pressed", String(fitting));
+    }
+
+    function changeZoom(requested, anchor) {
+        const current = graph.scale;
+        if ((requested <= current && current <= minimumZoom) || (requested >= current && current >= maximumZoom)) return;
+        fitting = false;
+        zoom = Math.min(maximumZoom, Math.max(minimumZoom, requested));
+        applyZoom(anchor);
     }
 
     function setZoom(command) {
@@ -125,12 +149,20 @@ const NetworkVisualization = (() => {
         } else if (command === "fit") {
             fitting = true;
         } else {
-            const current = Number(graph.stage.style.getPropertyValue("--zoom")) || 1;
-            fitting = false;
-            zoom = Math.min(2, Math.max(0.25, current + (command === "in" ? 0.15 : -0.15)));
+            changeZoom(graph.scale + (command === "in" ? 0.15 : -0.15));
+            return;
         }
         applyZoom();
     }
+
+    container.addEventListener("wheel", event => {
+        if (!graph || !event.ctrlKey) return;
+        const mode = event.deltaMode;
+        const unit = mode === WheelEvent.DOM_DELTA_LINE ? 16 : mode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
+        if (!event.deltaY) return;
+        event.preventDefault();
+        changeZoom(graph.scale * Math.exp(-event.deltaY * unit * 0.0015), event);
+    }, { passive: false });
 
     function tree(root) {
         function branch(node) {
@@ -168,6 +200,9 @@ const NetworkVisualization = (() => {
         const single = view === "graph" && plan.nodes.length === 1;
         container.toggleAttribute("data-single", single);
         zoomTools.hidden = view !== "graph" || single;
+        find("#visual-help").textContent = zoomTools.hidden
+            ? "Divida um bloco para explorar suas sub-redes."
+            : "Use Ctrl + rolagem sobre o gráfico para ajustar o zoom.";
         finalOnly.closest("label").hidden = view !== "table";
         finalOnly.checked = filtered;
 

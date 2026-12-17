@@ -120,7 +120,7 @@ const Calculator = (() => {
 
     function renderVisual(focusPath) {
         NetworkVisualization.render(currentPlan, plans.get(activeKey).notes, view, filtered, focusPath);
-        graphWidth = visual.clientWidth;
+        graphWidth = visual.offsetWidth;
     }
 
     function updatePlanForm() {
@@ -501,8 +501,9 @@ const Calculator = (() => {
     });
 
     new ResizeObserver(() => {
-        if (ready && view === "graph" && visual.clientWidth && visual.clientWidth !== graphWidth) renderVisual();
-    }).observe(visual);
+        const width = visual.offsetWidth;
+        if (ready && view === "graph" && width && width !== graphWidth) renderVisual();
+    }).observe(visual, { box: "border-box" });
 
     function start() {
         const draft = drafts[family];
