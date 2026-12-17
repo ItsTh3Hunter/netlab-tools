@@ -4,6 +4,9 @@
     const { find, all } = Ui;
     const shareButton = find("#share-button");
     const shareDialog = find("#share-dialog");
+    const shareNotes = find("#share-notes");
+    const shareUrl = find("#share-url");
+    const shareStatus = find("#share-status");
     const themeToggle = find("#theme-toggle");
     let page = "calculadora";
 
@@ -11,18 +14,32 @@
         const ready = page === "ipv6" ? Compression.ready() : Calculator.ready();
         shareButton.disabled = !ready;
         shareButton.title = ready ? "Compartilhar configuração" : "Calcule um resultado válido para compartilhar.";
+        if (shareDialog.open) {
+            if (ready) updateShareDialog();
+            else shareDialog.close();
+        }
     }
 
     function shareLink(includeNotes = false) {
         const params = new URLSearchParams();
         if (page === "ipv6") {
-            if (!Compression.ready()) return;
+            if (!Compression.ready()) return "";
             params.set("ip", Compression.value());
-        } else if (!Calculator.share(params, includeNotes)) return;
+        } else if (!Calculator.share(params, includeNotes)) return "";
 
         const url = new URL(window.location.href);
         url.hash = `${page}?${params}`;
-        Ui.copy(url.href, "Compartilhar configuração", "Link copiado.");
+        return url.href;
+    }
+
+    function updateShareDialog() {
+        const network = page === "calculadora";
+        shareNotes.closest("label").hidden = !network;
+        find("#share-help").textContent = network
+            ? "O link contém a configuração calculada e as subdivisões. Quem abrir o link vê as notas se você as incluir."
+            : "O link abre o endereço IPv6 que você compactou.";
+        shareUrl.value = shareLink(shareNotes.checked);
+        shareStatus.textContent = "";
     }
 
     function route() {
@@ -65,17 +82,25 @@
         try { localStorage.setItem("subnet-lab-theme", value); } catch { /* O tema funciona na sessão. */ }
     });
     shareButton.addEventListener("click", () => {
-        if (page === "ipv6") {
-            shareLink();
-        } else if (Calculator.ready()) {
-            find("#share-notes").checked = false;
-            shareDialog.showModal();
-        }
+        shareNotes.checked = false;
+        updateShareDialog();
+        if (shareUrl.value) shareDialog.showModal();
     });
-    find("#copy-share-link").addEventListener("click", event => {
-        event.preventDefault();
-        shareDialog.close();
-        shareLink(find("#share-notes").checked);
+    shareNotes.addEventListener("change", updateShareDialog);
+    shareUrl.addEventListener("focus", () => shareUrl.select());
+    find("#copy-share-link").addEventListener("click", async () => {
+        const url = shareUrl.value;
+        if (!url) return;
+        try {
+            await navigator.clipboard.writeText(url);
+            if (shareDialog.open && shareUrl.value === url) shareStatus.textContent = "Link copiado.";
+        } catch {
+            if (shareDialog.open && shareUrl.value === url) {
+                shareStatus.textContent = "O link está selecionado para cópia manual.";
+                shareUrl.focus();
+                shareUrl.select();
+            }
+        }
     });
     document.addEventListener("resultchange", updateShareButton);
     window.addEventListener("hashchange", route);

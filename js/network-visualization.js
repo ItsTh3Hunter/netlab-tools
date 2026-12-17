@@ -117,14 +117,17 @@ const NetworkVisualization = (() => {
     }
 
     function setZoom(command) {
-        if (!graph) return;
-        if (command === "fit") {
+        if (command === "reset") {
+            fitting = false;
+            zoom = 1;
+        } else if (!graph) {
+            return;
+        } else if (command === "fit") {
             fitting = true;
         } else {
             const current = Number(graph.stage.style.getPropertyValue("--zoom")) || 1;
             fitting = false;
-            if (command === "reset") zoom = 1;
-            else zoom = Math.min(2, Math.max(0.25, current + (command === "in" ? 0.15 : -0.15)));
+            zoom = Math.min(2, Math.max(0.25, current + (command === "in" ? 0.15 : -0.15)));
         }
         applyZoom();
     }
@@ -158,16 +161,21 @@ const NetworkVisualization = (() => {
 
     function render(plan, notes, view, filtered, focusPath) {
         const previousAction = focusPath === undefined ? null : container.querySelector(`[data-path="${focusPath}"]`);
-        const previousLeft = previousAction?.getBoundingClientRect().left;
+        const previousLeft = container.hasAttribute("data-single") ? undefined : previousAction?.getBoundingClientRect().left;
         const previousTop = container.scrollTop;
         for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
         container.dataset.view = view;
-        zoomTools.hidden = view !== "graph";
+        const single = view === "graph" && plan.nodes.length === 1;
+        container.toggleAttribute("data-single", single);
+        zoomTools.hidden = view !== "graph" || single;
         finalOnly.closest("label").hidden = view !== "table";
         finalOnly.checked = filtered;
 
         graph = null;
-        if (view === "graph") drawGraph(plan);
+        if (single) {
+            setZoom("reset");
+            container.innerHTML = card(plan.root);
+        } else if (view === "graph") drawGraph(plan);
         if (view === "tree") container.innerHTML = tree(plan.root);
         if (view === "table") container.innerHTML = table(plan.root, filtered ? plan.leaves : plan.nodes, filtered);
         for (const input of container.querySelectorAll("[data-note]")) input.value = notes.get(input.dataset.note) ?? "";

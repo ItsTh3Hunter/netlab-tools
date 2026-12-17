@@ -88,7 +88,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .main-nav a[aria-current="page"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; border-radius: 3px 3px 0 0; background: var(--accent); }
 
 .header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-.button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; padding: 0 13px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; font-weight: 650; }
+.button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 13px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; font-weight: 650; }
 .button:disabled { opacity: .62; cursor: default; }
 .button-outline, .icon-button { background: var(--surface); border-color: var(--border); }
 .button-outline:hover, .icon-button:hover { background: var(--accent-wash); border-color: var(--line); }
@@ -182,8 +182,7 @@ h2 { font-size: 22px; font-weight: 710; letter-spacing: -.028em; line-height: 1.
 .view-toggle button { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 640; }
 .view-toggle button:hover { color: var(--text); background: var(--field); }
 .view-toggle button[aria-pressed="true"] { color: var(--accent); background: var(--accent-wash); border-color: var(--line); }
-.visual-controls { margin-bottom: 9px; }
-.visual-controls:has(> :not([hidden])) { min-height: 44px; }
+.visual-controls:has(> :not([hidden])) { min-height: 44px; margin-bottom: 9px; }
 .visual-controls > p { margin: 0; }
 .check-option { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 14px; }
 .check-option input { accent-color: var(--primary); width: 18px; height: 18px; }
@@ -192,7 +191,10 @@ h2 { font-size: 22px; font-weight: 710; letter-spacing: -.028em; line-height: 1.
 .visualization-panel { overflow: hidden; }
 .network-visual { overflow: auto; background: var(--canvas); }
 .network-visual:focus-visible { outline-offset: -3px; }
-.network-visual[data-view="graph"] { background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px); background-size: 18px 18px; max-height: 660px; }
+.network-visual[data-view="graph"]:not([data-single]) { background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px); background-size: 18px 18px; max-height: 660px; }
+.network-visual[data-single] { padding: 10px; background: var(--surface); }
+.network-visual[data-single] .subnet-details { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.network-visual[data-single] .subnet-details div { display: flex; flex-wrap: wrap; }
 .graph-stage { position: relative; width: max(100%, var(--stage-width, 100%)); overflow: clip; }
 .graph-canvas { position: absolute; left: 50%; width: var(--graph-width); transform: translateX(-50%) scale(var(--zoom, 1)); transform-origin: top center; }
 .graph-item { position: absolute; top: var(--top); left: calc(50% + var(--left)); }
@@ -281,7 +283,8 @@ h2 { font-size: 22px; font-weight: 710; letter-spacing: -.028em; line-height: 1.
 .share-dialog::backdrop { background: #050a13bb; }
 .share-dialog p { margin: 6px 0 12px; color: var(--muted); }
 .share-dialog textarea { padding: 8px 10px; resize: vertical; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#share-status:empty { margin: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .toast { position: fixed; right: 20px; bottom: 20px; z-index: 4; max-width: calc(100% - 40px); padding: 10px 14px; border: 1px solid var(--root-border); border-radius: 8px; background: var(--root-surface); box-shadow: var(--shadow); color: var(--text); }
 
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }

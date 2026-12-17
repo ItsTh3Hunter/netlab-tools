@@ -15,6 +15,7 @@ const Calculator = (() => {
     const undoButton = find("#undo-network");
     const planMethod = find("#plan-method");
     const planRequest = find("#plan-request");
+    const planTarget = find("#plan-target");
     const planError = find("#plan-error");
     const overlapInput = find("#overlap-address");
     const overlapResult = find("#overlap-result");
@@ -125,7 +126,10 @@ const Calculator = (() => {
     function updatePlanForm() {
         const hosts = planMethod.value === "hosts";
         planMethod.querySelector('[value="hosts"]').disabled = family !== 4;
-        if (hosts && family !== 4) planMethod.value = "quantity";
+        if (hosts && family !== 4) {
+            planMethod.value = "quantity";
+            planRequest.value = "";
+        }
         const vlsm = planMethod.value === "hosts";
         find("#plan-request-label").textContent = vlsm ? "Hosts por sub-rede" : "Quantidade desejada";
         planRequest.placeholder = vlsm ? "60, 30, 12" : "8";
@@ -347,9 +351,12 @@ const Calculator = (() => {
         const key = networkKey(Ip.parseNetwork(`${example.address}/${example.prefix}`));
         const previousPlan = plans.get(key);
         const previous = { family, mode, address: addressInput.value, prefix: Number(prefixSelect.value), key: activeKey, view, filtered };
+        const previousFields = { method: planMethod.value, request: planRequest.value, target: planTarget.value, overlap: overlapInput.value };
         plans.set(key, SubnetPlan.read({ notes: [...(previousPlan?.notes ?? [])] }));
         view = "graph";
         filtered = false;
+        find("#plan-form").reset();
+        find("#overlap-form").reset();
         setFields(family, "standard", example.address, example.prefix);
         submit({ key, recordUndo: false });
         NetworkVisualization.setZoom("reset");
@@ -360,8 +367,14 @@ const Calculator = (() => {
             }
             view = previous.view;
             filtered = previous.filtered;
+            planMethod.value = previousFields.method;
+            planRequest.value = previousFields.request;
+            overlapInput.value = previousFields.overlap;
             setFields(previous.family, previous.mode, previous.address, previous.prefix);
-            submit({ key: previous.key || undefined, recordUndo: false });
+            if (submit({ key: previous.key || undefined, recordUndo: false }) &&
+                currentPlan.leaves.some(node => node.path === previousFields.target)) {
+                planTarget.value = previousFields.target;
+            }
         });
         Ui.toast("Exemplo restaurado.");
     });
@@ -387,8 +400,13 @@ const Calculator = (() => {
         const node = currentPlan.nodes.find(item => item.path === path);
         try {
             changePlan(plan => {
-                if (button.dataset.action === "join") SubnetPlan.join(plan, path);
-                else SubnetPlan.splitEqual(plan, node, 2, currentPlan.nodes.length);
+                if (button.dataset.action === "split") {
+                    SubnetPlan.splitEqual(plan, node, 2, currentPlan.nodes.length);
+                    return;
+                }
+                const hasNotes = currentPlan.nodes.some(child => child.path !== path && child.path.startsWith(path) && plan.notes.has(child.path));
+                SubnetPlan.join(plan, path);
+                if (hasNotes) return "As notas das sub-redes continuam salvas. Use Desfazer para voltar a vê-las.";
             }, path);
         } catch (exception) {
             Ui.toast(exception.message);
@@ -403,6 +421,7 @@ const Calculator = (() => {
         save();
     });
     planMethod.addEventListener("change", () => {
+        planRequest.value = "";
         updatePlanForm();
         Ui.setError(planError, [planRequest]);
     });
@@ -410,7 +429,7 @@ const Calculator = (() => {
     find("#plan-form").addEventListener("submit", event => {
         event.preventDefault();
         if (!ready) return;
-        const node = currentPlan.leaves.find(item => item.path === find("#plan-target").value);
+        const node = currentPlan.leaves.find(item => item.path === planTarget.value);
         if (!node) return;
         const text = planRequest.value.trim();
         Ui.setError(planError, [planRequest]);

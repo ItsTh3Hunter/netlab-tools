@@ -316,14 +316,19 @@
         <noscript><p class="form-error">Ative o JavaScript no navegador para calcular e visualizar sub-redes.</p></noscript>
     </main>
 
-    <dialog class="surface share-dialog" id="share-dialog" aria-labelledby="share-title">
+    <dialog class="surface share-dialog" id="share-dialog" aria-labelledby="share-title" aria-describedby="share-help">
         <form method="dialog">
             <h2 id="share-title">Compartilhar configuração</h2>
-            <p>O link contém a configuração calculada e as subdivisões. Quem abrir o link vê as notas se você as incluir.</p>
+            <p id="share-help"></p>
             <label class="check-option"><input id="share-notes" type="checkbox"> Incluir minhas notas no link</label>
+            <div class="field">
+                <label for="share-url">Link para copiar</label>
+                <textarea id="share-url" rows="3" readonly spellcheck="false"></textarea>
+            </div>
+            <p id="share-status" role="status"></p>
             <div class="dialog-actions">
-                <button class="button button-outline" value="cancel">Cancelar</button>
-                <button class="button button-primary" id="copy-share-link" value="copy">Copiar link</button>
+                <button class="button button-outline" value="close">Fechar</button>
+                <button class="button button-primary" id="copy-share-link" type="button">Copiar link</button>
             </div>
         </form>
     </dialog>
