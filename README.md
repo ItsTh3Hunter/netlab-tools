@@ -1,4 +1,4 @@
-# Subnet Lab
+# NetLab Tools
 
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS](https://img.shields.io/badge/CSS-1572B6?logo=css&logoColor=white)
@@ -8,11 +8,11 @@
 
 ## Live demo
 
-[Open Subnet Lab](https://ipv4calculator.netlify.app/)
+[Open NetLab Tools](https://netlab-tools.netlify.app/)
 
 ## Project overview
 
-Subnet Lab is an educational web application for calculating IPv4 and IPv6 networks, planning subnets and learning how IPv6 compression works. It reduces manual CIDR arithmetic and makes it easier to verify the result against a worked example.
+NetLab Tools is an educational web application for calculating IPv4 and IPv6 networks, planning subnets and learning how IPv6 compression works. It reduces manual CIDR arithmetic and makes it easier to verify the result against a worked example.
 
 ## Screenshots
 
