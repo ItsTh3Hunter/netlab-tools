@@ -13,7 +13,7 @@ const Ui = (() => {
 
     function setError(element, fields, field, message = "", focus = false) {
         for (const input of fields) input.removeAttribute("aria-invalid");
-        element.textContent = message;
+        I18n.write(element, message);
         element.hidden = !message;
         if (field) field.setAttribute("aria-invalid", "true");
         if (focus) field?.focus();
@@ -22,7 +22,7 @@ const Ui = (() => {
     function toast(message) {
         const element = find("#toast");
         clearTimeout(toastTimer);
-        element.textContent = message;
+        I18n.write(element, message);
         element.hidden = false;
         toastTimer = setTimeout(() => { element.hidden = true; }, 4000);
     }
@@ -34,7 +34,7 @@ const Ui = (() => {
         } catch {
             const dialog = find("#copy-dialog");
             const input = find("#copy-value");
-            find("#copy-title").textContent = title;
+            I18n.write(find("#copy-title"), title);
             input.value = text;
             if (!dialog.open) dialog.showModal();
             input.select();

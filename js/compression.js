@@ -37,12 +37,12 @@ const Compression = (() => {
         try {
             parsed = Ip.splitCidr(input.value);
             if (parsed.prefix !== null && !Ip.validPrefix(parsed.prefix, Ip.rules(6, "standard"))) {
-                throw new Error("O prefixo IPv6 deve estar entre /0 e /128.");
+                throw I18n.error("O prefixo IPv6 deve estar entre /0 e /128.");
             }
             details = Ip.ipv6Details(Ip.parseAddress(parsed.address, 6));
         } catch (exception) {
             setReady(false);
-            Ui.setError(error, [input], input, exception.message, focus);
+            Ui.setError(error, [input], input, exception, focus);
             return;
         }
 
@@ -63,11 +63,11 @@ const Compression = (() => {
 
         displayGroups("#expanded-groups", expanded, false);
         displayGroups("#trimmed-groups", trimmed, true);
-        let explanation = run.length >= 2
-            ? `A sequência destacada tem ${run.length} grupos. Em caso de empate, escolha a primeira ocorrência.`
-            : "Sem dois grupos zero consecutivos, mantenha cada grupo na forma abreviada da etapa anterior.";
-        if (isIpv4Mapped) explanation += " No IPv6 mapeado, os últimos 32 bits aparecem como um endereço IPv4 decimal.";
-        find("#compression-explanation").textContent = explanation;
+        const explanation = run.length >= 2
+            ? I18n.text("A sequência destacada tem {length} grupos. Em caso de empate, escolha a primeira ocorrência.", { length: run.length })
+            : I18n.text("Sem dois grupos zero consecutivos, mantenha cada grupo na forma abreviada da etapa anterior.");
+        const extra = isIpv4Mapped ? " " + I18n.text("No IPv6 mapeado, os últimos 32 bits aparecem como um endereço IPv4 decimal.") : "";
+        find("#compression-explanation").textContent = explanation + extra;
         setReady(true);
     }
 
@@ -89,5 +89,5 @@ const Compression = (() => {
         render();
     }
 
-    return { start: render, ready: () => ready, value: () => ready ? compactOutput.value : "", restoreLink };
+    return { start: render, ready: () => ready, value: () => ready ? compactOutput.value : "", restoreLink, localize: () => { if (ready) render(); } };
 })();

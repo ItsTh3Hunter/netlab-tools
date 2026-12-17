@@ -1,54 +1,85 @@
 # Subnet Lab
 
-Educational web application for calculating IPv4 and IPv6 addresses, viewing blocks and learning how to compress IPv6 addresses.
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
+![CSS](https://img.shields.io/badge/CSS-1572B6?logo=css&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-315cde)
+![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-315cde)
 
-**Problem solved:** doing subnet calculations by hand is slow and error-prone — this tool calculates, visualizes and splits CIDR blocks in the browser.
+## Live demo
 
-## How to open
+[Open Subnet Lab](https://ipv4calculator.netlify.app/)
 
-Open `index.html` in a current browser. The application uses HTML, CSS and JavaScript and runs locally, with no dependencies to install. To share a link that other people can open, host the folder on a static server and use **Share** in that version.
+## Project overview
 
-## Calculator
+Subnet Lab is an educational web application for calculating IPv4 and IPv6 networks, planning subnets and learning how IPv6 compression works. It reduces manual CIDR arithmetic and makes it easier to verify the result against a worked example.
 
-1. Choose **IPv4** or **IPv6**.
-2. Type an address and select the prefix. You can also paste a CIDR block, such as `192.168.1.23/24`.
-3. Select **Standard** or **AWS VPC**. Mode, prefix and IP version changes recalculate automatically. Click **Calculate network** after editing the address.
-4. Explore the result in **Graph**, **Tree** or **Table**. Use **Split** to create smaller blocks and **Merge** to go back to the parent block. The subdivision planner also accepts a count of equal blocks or host requirements for IPv4 VLSM.
-5. Copy the CIDR or summary, or download the final blocks as CSV or Markdown. Use the previous and next block buttons or compare the result with a second CIDR.
+## Screenshots
 
-The browser saves the last configuration, notes and subdivisions by network and mode. Use **Undo** to go back after a calculation changes the network or after editing a subdivision. Shared links carry the calculated configuration and subdivisions. Include notes only when you want recipients to see them.
+![Calculator showing the IPv4 block 192.168.1.64/26 and its usable range](assets/images/calculator.png)
 
-The IPv4 block `192.168.1.0/24` contains 256 addresses, of which 254 are usable in standard mode. In AWS VPC mode, the same block has 251 available IPs considering the default reservation. AWS IPv6 mode splits a block into 16 when advancing four prefix bits. [Amazon VPC subnet sizing documentation](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)
+![Subnet planning showing a block split into four subnets in graph view](assets/images/planning.png)
 
-The standard calculation accepts any prefix between `/0` and `/32` in IPv4 and between `/0` and `/128` in IPv6, including both addresses of an IPv4 `/31` on point-to-point links. [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021.html)
+## Features
 
-## IPv6 compression
+- **Calculator** — Find the canonical network, address range, mask, wildcard, broadcast and usable counts. Compare blocks for overlap, inspect the binary representation and move between adjacent blocks.
+- **Subnet planning** — Split or merge blocks in graph, tree or table view. Plan equal subnets by quantity or use IPv4 VLSM for conventional networks, `/31` point-to-point links and `/32` individual addresses. Export final blocks to CSV or Markdown.
+- **IPv6 compression** — View the expanded and compressed address and follow the changes in each group. For example, `2001:0db8:0000:0000:0000:ff00:0042:8329` becomes `2001:db8::ff00:42:8329`. An input prefix appears in both results.
+- **Learning** — Follow the worked IPv4, IPv6 and AWS VPC examples and load them directly into the calculator.
 
-Open **Compress IPv6** and enter an address. The tool shows the expanded and compressed forms and highlights the longest run of zero groups. For example, `2001:0db8:0000:0000:0000:ff00:0042:8329` becomes `2001:db8::ff00:42:8329`. If there is a prefix, it appears in both results. [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952.html)
+The planner supports up to 4,096 final blocks. The table displays up to 50 rows per page, and exports include every final block. Graph and tree views are available for plans with up to 384 blocks, including parent blocks.
 
-## Structure
+The browser saves the last configuration, notes and subdivisions by network and mode. Use **Undo** after changing the network or modifying a subdivision. Shared links carry the calculated configuration and subdivisions, with notes available as an opt-in.
 
-```text
-subnet-calculator/
-├── assets/
-│   ├── fonts/
-│   ├── icons/
-│   └── images/
-├── css/
-│   └── style.css
-├── js/
-│   ├── calculator.js
-│   ├── compression.js
-│   ├── ip.js
-│   ├── main.js
-│   ├── network-summary.js
-│   ├── network-visualization.js
-│   ├── subnet-plan.js
-│   └── ui.js
-├── index.html
-├── README.md
-├── .gitignore
-└── LICENSE
+Use the Brazil and US flags beside **Share** to switch between Brazilian Portuguese and US English. The browser remembers the language for the next visit.
+
+## Technologies
+
+The application uses HTML, CSS and vanilla JavaScript. IP arithmetic uses `BigInt` to preserve all 128 bits of IPv6 addresses. Node.js runs the test suite without third-party packages.
+
+## Architecture
+
+| Files | Purpose |
+| --- | --- |
+| `index.html`, `css/style.css` | Interface and responsive layout |
+| `js/ip.js`, `js/subnet-plan.js` | Address parsing, CIDR arithmetic and subdivision planning |
+| `js/calculator.js`, `js/main.js` | Network state, form actions and navigation |
+| `js/english.js`, `js/i18n.js` | English translations, locale preferences and number formatting |
+| `js/storage.js`, `js/share.js` | Local workspace storage and link encoding |
+| `js/network-comparison.js` | Overlap calculation and comparison form |
+| `js/network-summary.js`, `js/network-visualization.js` | Summary, exports, diagrams and paginated table |
+| `js/compression.js`, `js/ui.js` | Compression walkthrough and reusable UI utilities |
+| `test/network.test.js` | Automated tests |
+
+## Getting started
+
+1. Open `index.html` in a current browser.
+2. Choose **IPv4** or **IPv6**, enter an address and select a prefix. You can paste CIDR notation such as `192.168.1.23/24`.
+3. Choose **Standard** or **AWS VPC**. Version, prefix and mode changes recalculate automatically. Click **Calculate network** after editing the address.
+4. Open **Planning** to divide or merge blocks, add notes and export the results. In graph view, hold **Ctrl** while scrolling to zoom around the pointer.
+
+For shareable links, open the hosted demo or serve the project with any static web host.
+
+## Testing
+
+Run the suite from the project root with Node.js 20 or newer.
+
+```sh
+node --test
 ```
 
-Folder names, code file names and CSS classes follow `kebab-case`. In JavaScript, variables and functions use `camelCase`, classes use `PascalCase` and fixed constants use `UPPER_SNAKE_CASE`.
+The suite covers valid and invalid addresses, prefix boundaries, IPv6 compression, AWS reservations, equal subnetting, VLSM, overlap, merging, share links and workspace storage.
+
+## Technical references
+
+- A standard IPv4 `/24` has 256 addresses and 254 usable hosts. Both addresses in an IPv4 `/31` can be used on a point-to-point link. [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021.html)
+- The default AWS VPC reservation leaves 251 available addresses in an IPv4 `/24`. An AWS IPv6 split advances the prefix by four bits, producing 16 subnets. [Amazon VPC subnet sizing](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)
+- IPv6 representation and compression conventions. [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952.html)
+
+## Author
+
+Developed by Luiz Carvalho. [GitHub](https://github.com/ItsTh3Hunter) · [LinkedIn](https://www.linkedin.com/in/luiz-henrique-pereira-de-carvalho-808387203)
+
+## License
+
+GNU Affero General Public License v3.0. [Read the license](LICENSE)

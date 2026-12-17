@@ -2,25 +2,35 @@
 
 const NetworkVisualization = (() => {
     const { find, all, addressMarkup, addressRange } = Ui;
+    const { text } = I18n;
     const container = find("#network-visual");
     const tabs = all("[data-view]");
     const zoomTools = find("#graph-tools");
     const finalOnly = find("#final-only");
     const minimumZoom = 0.25;
     const maximumZoom = 2;
+    const diagramLimit = 384;
+    const pageSize = 50;
+    const pagination = find("#table-pagination");
+    const previousPage = find("#previous-table-page");
+    const nextPage = find("#next-table-page");
+    const planTarget = find("#plan-target");
     let graph;
     let zoom = 1;
     let fitting = false;
+    let tablePage = 0;
+    let tableState;
+    let targetPlan;
 
     function action(node) {
         const join = node.children.length > 0;
         if (!join && !SubnetPlan.canSplit(node)) return "";
-        const description = join ? `Reunir sub-redes de ${node.cidr}` : `Dividir ${node.cidr}`;
-        return `<button type="button" class="button subnet-action" data-path="${node.path}" data-action="${join ? "join" : "split"}" aria-label="${description}">${join ? "Reunir" : "Dividir"}</button>`;
+        const description = text(join ? "Reunir sub-redes de {cidr}" : "Dividir {cidr}", { cidr: node.cidr });
+        return `<button type="button" class="button subnet-action" data-path="${node.path}" data-action="${join ? "join" : "split"}" aria-label="${description}">${text(join ? "Reunir" : "Dividir")}</button>`;
     }
 
     function note(node) {
-        return `<input type="text" class="subnet-note" data-note="${node.path}" maxlength="${SubnetPlan.noteLimit}" placeholder="Adicionar nota…" aria-label="Nota para ${node.cidr}">`;
+        return `<input type="text" class="subnet-note" data-note="${node.path}" maxlength="${SubnetPlan.noteLimit}" placeholder="${text("Adicionar nota…")}" aria-label="${text("Nota para {cidr}", { cidr: node.cidr })}">`;
     }
 
     function card(node, style = "") {
@@ -38,9 +48,9 @@ const NetworkVisualization = (() => {
         return `<article class="subnet-card${node.path ? "" : " subnet-root"}${style ? " graph-item" : ""}"${style}>
             <div class="subnet-heading"><h3 class="ip-address">${addressMarkup(node.cidr)}</h3>${action(node)}</div>
             <dl class="subnet-details">
-                ${rows.map(([label, value]) => `<div><dt>${label}</dt><dd class="ip-address">${addressMarkup(value)}</dd></div>`).join("")}
-                <div><dt>${amountLabel}</dt><dd class="subnet-amount">${amount}</dd></div>
-                ${node.demand ? `<div><dt>Demanda</dt><dd>${Ip.number.format(BigInt(node.demand))} hosts</dd></div>` : ""}
+                ${rows.map(([label, value]) => `<div><dt>${text(label)}</dt><dd class="ip-address">${addressMarkup(value)}</dd></div>`).join("")}
+                <div><dt>${text(amountLabel)}</dt><dd class="subnet-amount">${amount}</dd></div>
+                ${node.demand ? `<div><dt>${text("Demanda")}</dt><dd>${Ip.number.format(BigInt(node.demand))} hosts</dd></div>` : ""}
             </dl>
             ${note(node)}
         </article>`;
@@ -175,7 +185,7 @@ const NetworkVisualization = (() => {
         const showUsable = root.family === 4 || root.mode === "aws";
         const rows = nodes.map(node => {
             const { family, children, path } = node;
-            const role = children.length ? "Pai" : "Final";
+            const role = text(children.length ? "Pai" : "Final");
             const depth = filtered ? 0 : Math.min(path.length, 8);
             const count = Ip.number.format(showUsable ? node.usable : node.total);
             return `<tr class="${path ? "" : "table-root"}${children.length ? " table-parent" : ""}">
@@ -186,23 +196,56 @@ const NetworkVisualization = (() => {
             </tr>`;
         }).join("");
         const countLabel = root.mode === "aws" ? "IPs disponíveis" : showUsable ? "Hosts" : "Total";
-        return `<table class="subnet-table"><thead><tr><th scope="col">Bloco</th><th scope="col">Intervalo</th>
-            ${showUsable ? '<th scope="col">Faixa utilizável</th>' : ""}<th scope="col">${countLabel}</th>
-            <th scope="col">Demanda</th><th scope="col">Nota</th><th scope="col">Ação</th></tr></thead><tbody>${rows}</tbody></table>`;
+        return `<table class="subnet-table"><thead><tr><th scope="col">${text("Bloco")}</th><th scope="col">${text("Intervalo")}</th>
+            ${showUsable ? `<th scope="col">${text("Faixa utilizável")}</th>` : ""}<th scope="col">${text(countLabel)}</th>
+            <th scope="col">${text("Demanda")}</th><th scope="col">${text("Nota")}</th><th scope="col">${text("Ação")}</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
 
-    function render(plan, notes, view, filtered, focusPath) {
+    function restoreVisibleNotes(notes) {
+        for (const input of container.querySelectorAll("[data-note]")) input.value = notes.get(input.dataset.note) ?? "";
+    }
+
+    function renderTablePage() {
+        const { root, rows, filtered, notes } = tableState;
+        const pageCount = Math.ceil(rows.length / pageSize);
+        tablePage = Math.min(tablePage, pageCount - 1);
+        const start = tablePage * pageSize;
+        container.innerHTML = table(root, rows.slice(start, start + pageSize), filtered);
+        restoreVisibleNotes(notes);
+        previousPage.disabled = tablePage === 0;
+        nextPage.disabled = tablePage === pageCount - 1;
+        pagination.hidden = pageCount <= 1;
+        find("#table-page-status").textContent = text("Página {page} de {total}", { page: tablePage + 1, total: pageCount });
+    }
+
+    for (const [button, offset] of [[previousPage, -1], [nextPage, 1]]) {
+        button.addEventListener("click", () => {
+            tablePage += offset;
+            renderTablePage();
+            container.scrollTop = 0;
+        });
+    }
+
+    function render(plan, notes, requestedView, filtered, focusPath) {
+        const large = plan.nodes.length > diagramLimit;
+        const view = large ? "table" : requestedView;
         const previousAction = focusPath === undefined ? null : container.querySelector(`[data-path="${focusPath}"]`);
         const previousLeft = container.hasAttribute("data-single") ? undefined : previousAction?.getBoundingClientRect().left;
         const previousTop = container.scrollTop;
-        for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
+        for (const tab of tabs) {
+            tab.disabled = large && tab.dataset.view !== "table";
+            tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
+        }
+        const limitMessage = find("#diagram-limit");
+        limitMessage.hidden = !large;
+        if (large) limitMessage.textContent = text("A tabela paginada mostra o plano completo. Gráfico e árvore estão disponíveis para planos com até {limit} blocos, incluindo os pais.", { limit: diagramLimit });
         container.dataset.view = view;
         const single = view === "graph" && plan.nodes.length === 1;
         container.toggleAttribute("data-single", single);
         zoomTools.hidden = view !== "graph" || single;
-        find("#visual-help").textContent = zoomTools.hidden
+        find("#visual-help").textContent = text(zoomTools.hidden
             ? "Divida um bloco para explorar suas sub-redes."
-            : "Use Ctrl + rolagem sobre o gráfico para ajustar o zoom.";
+            : "Use Ctrl + rolagem sobre o gráfico para ajustar o zoom.");
         finalOnly.closest("label").hidden = view !== "table";
         finalOnly.checked = filtered;
 
@@ -212,12 +255,25 @@ const NetworkVisualization = (() => {
             container.innerHTML = card(plan.root);
         } else if (view === "graph") drawGraph(plan);
         if (view === "tree") container.innerHTML = tree(plan.root);
-        if (view === "table") container.innerHTML = table(plan.root, filtered ? plan.leaves : plan.nodes, filtered);
-        for (const input of container.querySelectorAll("[data-note]")) input.value = notes.get(input.dataset.note) ?? "";
-        const target = find("#plan-target");
-        const selection = target.value;
-        target.replaceChildren(...plan.leaves.map(node => new Option(node.cidr, node.path)));
-        if (plan.leaves.some(node => node.path === selection)) target.value = selection;
+        if (view === "table") {
+            if (tableState?.root.cidr !== plan.root.cidr || tableState?.root.mode !== plan.root.mode || tableState?.filtered !== filtered) tablePage = 0;
+            const rows = filtered ? plan.leaves : plan.nodes;
+            if (focusPath !== undefined) {
+                const index = rows.findIndex(node => node.path.startsWith(focusPath));
+                if (index >= 0) tablePage = Math.floor(index / pageSize);
+            }
+            tableState = { root: plan.root, rows, filtered, notes };
+            renderTablePage();
+        } else {
+            pagination.hidden = true;
+            restoreVisibleNotes(notes);
+        }
+        if (targetPlan !== plan) {
+            const selection = planTarget.value;
+            planTarget.replaceChildren(...plan.leaves.map(node => new Option(node.cidr, node.path)));
+            if (plan.leaves.some(node => node.path === selection)) planTarget.value = selection;
+            targetPlan = plan;
+        }
 
         if (focusPath === undefined) container.scrollTop = 0;
         else {
@@ -230,15 +286,18 @@ const NetworkVisualization = (() => {
             (button ?? fallback ?? container).focus({ preventScroll: true });
         }
         const count = plan.leaves.length;
-        find("#subnet-count").textContent = count === 1 ? "1 bloco final" : `${Ip.number.format(count)} blocos finais`;
+        find("#subnet-count").textContent = text(count === 1 ? "1 bloco final" : "{count} blocos finais", { count });
         find("#table-help").hidden = view !== "table" || filtered;
     }
 
     function clear() {
         graph = null;
+        tableState = null;
+        targetPlan = null;
+        pagination.hidden = true;
         container.replaceChildren();
         find("#subnet-count").textContent = "";
-        find("#plan-target").replaceChildren();
+        planTarget.replaceChildren();
     }
 
     return { render, clear, setZoom };

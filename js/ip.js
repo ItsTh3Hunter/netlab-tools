@@ -4,48 +4,48 @@ const Ip = (() => {
     const bits = { 4: 32, 6: 128 };
     const examples = { 4: { address: "192.168.1.0", prefix: 24 }, 6: { address: "2001:db8::", prefix: 64 } };
     const awsRules = { 4: { minimum: 16, maximum: 28, step: 1 }, 6: { minimum: 44, maximum: 64, step: 4 } };
-    const number = new Intl.NumberFormat("pt-BR");
+    const { number, text, error } = I18n;
 
     function parseIpv4(address) {
         const octets = address.split(".");
         if (octets.length !== 4 || octets.some(octet => octet === "")) {
-            throw new Error("O IPv4 precisa de quatro octetos preenchidos, separados por pontos.");
+            throw error("O IPv4 precisa de quatro octetos preenchidos, separados por pontos.");
         }
         for (const [index, octet] of octets.entries()) {
-            const label = `O octeto ${index + 1}`;
-            if (!/^\d+$/.test(octet)) throw new Error(`${label} precisa conter apenas dígitos decimais.`);
-            if (octet.length > 1 && octet.startsWith("0")) throw new Error(`${label} tem zeros à esquerda. Use ${octet.replace(/^0+(?=\d)/, "")}.`);
-            if (Number(octet) > 255) throw new Error(`${label} está fora do intervalo de 0 a 255.`);
+            const position = index + 1;
+            if (!/^\d+$/.test(octet)) throw error("O octeto {position} precisa conter apenas dígitos decimais.", { position });
+            if (octet.length > 1 && octet.startsWith("0")) throw error("O octeto {position} tem zeros à esquerda. Use {value}.", { position, value: octet.replace(/^0+(?=\d)/, "") });
+            if (Number(octet) > 255) throw error("O octeto {position} está fora do intervalo de 0 a 255.", { position });
         }
         return octets.reduce((value, octet) => (value << 8n) | BigInt(octet), 0n);
     }
 
     function parseIpv6(address) {
-        if (address.includes("%")) throw new Error("Identificadores de zona IPv6, como %eth0, não são suportados. Remova a zona para calcular o endereço.");
+        if (address.includes("%")) throw error("Identificadores de zona IPv6, como %eth0, não são suportados. Remova a zona para calcular o endereço.");
         let hexAddress = address;
         if (address.includes(".")) {
             const tailStart = address.lastIndexOf(":");
-            if (tailStart < 0) throw new Error("Para usar um IPv4 neste campo, selecione IPv4 ou informe a forma IPv6 mapeada, como ::ffff:192.0.2.1.");
+            if (tailStart < 0) throw error("Para usar um IPv4 neste campo, selecione IPv4 ou informe a forma IPv6 mapeada, como ::ffff:192.0.2.1.");
             let ipv4;
             try {
                 ipv4 = parseIpv4(address.slice(tailStart + 1));
-            } catch (error) {
-                throw new Error(`A parte IPv4 do endereço IPv6 é inválida. ${error.message}`);
+            } catch (reason) {
+                throw error("A parte IPv4 do endereço IPv6 é inválida. {reason}", { reason });
             }
             hexAddress = `${address.slice(0, tailStart + 1)}${(ipv4 >> 16n).toString(16)}:${(ipv4 & 0xffffn).toString(16)}`;
         }
 
         const parts = hexAddress.split("::");
-        if (parts.length > 2 || hexAddress.includes(":::")) throw new Error("Use :: uma única vez para abreviar os grupos zero.");
+        if (parts.length > 2 || hexAddress.includes(":::")) throw error("Use :: uma única vez para abreviar os grupos zero.");
         const compressed = parts.length === 2;
         const left = parts[0] ? parts[0].split(":") : [];
         const right = parts[1] ? parts[1].split(":") : [];
         if ([...left, ...right].some(group => !/^[\da-f]{1,4}$/i.test(group))) {
-            throw new Error("Cada grupo IPv6 precisa de 1 a 4 dígitos hexadecimais, de 0 a 9 ou de A a F.");
+            throw error("Cada grupo IPv6 precisa de 1 a 4 dígitos hexadecimais, de 0 a 9 ou de A a F.");
         }
         const missing = 8 - left.length - right.length;
         if (compressed ? missing < 1 : missing !== 0) {
-            throw new Error(compressed ? "O :: precisa substituir pelo menos um dos oito grupos IPv6." : "Sem ::, informe os oito grupos do endereço IPv6.");
+            throw error(compressed ? "O :: precisa substituir pelo menos um dos oito grupos IPv6." : "Sem ::, informe os oito grupos do endereço IPv6.");
         }
         return [...left, ...Array(missing).fill("0"), ...right].reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
     }
@@ -81,9 +81,9 @@ const Ip = (() => {
 
     function splitCidr(input) {
         const [address, prefix, extra] = input.trim().split("/").map(part => part.trim());
-        if (!address) throw new Error("Informe um endereço IP.");
-        if (extra !== undefined) throw new Error("Use uma única barra para separar o endereço do prefixo CIDR.");
-        if (prefix !== undefined && !/^\d{1,3}$/.test(prefix)) throw new Error("Escreva um prefixo CIDR numérico depois da barra, como /24.");
+        if (!address) throw error("Informe um endereço IP.");
+        if (extra !== undefined) throw error("Use uma única barra para separar o endereço do prefixo CIDR.");
+        if (prefix !== undefined && !/^\d{1,3}$/.test(prefix)) throw error("Escreva um prefixo CIDR numérico depois da barra, como /24.");
         return { address, prefix: prefix === undefined ? null : Number(prefix) };
     }
 
@@ -97,8 +97,10 @@ const Ip = (() => {
 
     function prefixError(family, mode) {
         const { minimum, maximum, step } = rules(family, mode);
-        const interval = step > 1 ? `, em passos de ${step} bits` : "";
-        return `No modo ${mode === "aws" ? "AWS VPC" : "Padrão"}, o prefixo IPv${family} vai de /${minimum} a /${maximum}${interval}.`;
+        const source = step > 1
+            ? "No modo {mode}, o prefixo IPv{family} vai de /{minimum} a /{maximum}, em passos de {step} bits."
+            : "No modo {mode}, o prefixo IPv{family} vai de /{minimum} a /{maximum}.";
+        return error(source, { family, minimum, maximum, step, mode: mode === "aws" ? "AWS VPC" : "Padrão" });
     }
 
     function total(family, prefix) {
@@ -130,8 +132,8 @@ const Ip = (() => {
         const { address, prefix } = splitCidr(input);
         const family = address.includes(":") ? 6 : 4;
         const value = parseAddress(address, family);
-        if (prefix === null) throw new Error("Informe o prefixo CIDR junto do IP, como /24 ou /64.");
-        if (!validPrefix(prefix, rules(family, mode))) throw new Error(prefixError(family, mode));
+        if (prefix === null) throw error("Informe o prefixo CIDR junto do IP, como /24 ou /64.");
+        if (!validPrefix(prefix, rules(family, mode))) throw prefixError(family, mode);
         return calculate(value, prefix, family, mode);
     }
 
@@ -154,7 +156,7 @@ const Ip = (() => {
     ]));
 
     function addressType(value, family) {
-        return classifications[family].find(({ base, last }) => value >= base && value <= last)?.label ?? "Outro";
+        return text(classifications[family].find(({ base, last }) => value >= base && value <= last)?.label ?? "Outro");
     }
 
     function reservations(network) {
@@ -165,7 +167,7 @@ const Ip = (() => {
             [base + 2n, family === 4 ? "Reserva de DNS da AWS" : "Reserva da AWS"],
             [base + 3n, family === 4 ? "Uso futuro da AWS" : "Reserva da AWS"],
             [last, "Último endereço reservado pela AWS"],
-        ];
+        ].map(([address, label]) => [address, text(label)]);
     }
 
     return { bits, examples, number, parseAddress, parseNetwork, splitCidr, ipv6Details, format, rules, validPrefix, prefixError, total, calculate, addressType, reservations };

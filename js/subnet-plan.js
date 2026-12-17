@@ -1,9 +1,10 @@
 "use strict";
 
 const SubnetPlan = (() => {
-    const nodeLimit = 384;
+    const leafLimit = 4096;
     const noteLimit = 160;
-    const limitMessage = `O plano atingiria o limite de ${nodeLimit} blocos visíveis. Reúna um ramo ou faça uma divisão menor.`;
+    const { error } = I18n;
+    const limitError = () => error("O plano atingiria o limite de {limit} blocos finais. Reúna um ramo ou faça uma divisão menor.", { limit: leafLimit });
     const validPath = path => typeof path === "string" && /^[0-9a-f]{0,128}$/.test(path);
 
     function entries(value, validate) {
@@ -37,7 +38,6 @@ const SubnetPlan = (() => {
         const fanout = 2 ** step;
 
         function walk(subnet, path) {
-            if (nodes.length >= nodeLimit) throw new Error(limitMessage);
             const node = { ...subnet, path, children: [], demand: plan.demands.get(path) };
             nodes.push(node);
             if (plan.splits.has(path) && canSplit(node)) {
@@ -48,6 +48,7 @@ const SubnetPlan = (() => {
                     node.children.push(walk(child, path + index.toString(16)));
                 }
             } else {
+                if (leaves.length >= leafLimit) throw limitError();
                 leaves.push(node);
             }
             return node;
@@ -62,19 +63,20 @@ const SubnetPlan = (() => {
         for (const demand of plan.demands.keys()) if (demand.startsWith(path)) plan.demands.delete(demand);
     }
 
-    function splitEqual(plan, node, requested, nodeCount) {
+    function splitEqual(plan, node, requested, leafCount) {
+        if (!Number.isInteger(requested) || requested < 2 || requested > leafLimit) {
+            throw error("Informe uma quantidade inteira de 2 a {limit}.", { limit: leafLimit });
+        }
         const { step, maximum } = Ip.rules(node.family, node.mode);
         const fanout = 2 ** step;
         let count = 1;
-        let added = 0;
         let levels = 0;
         while (count < requested) {
             count *= fanout;
-            added += count;
             levels++;
         }
-        if (node.prefix + levels * step > maximum) throw new Error(`Este bloco não comporta ${requested} sub-redes iguais com os prefixos do modo atual.`);
-        if (nodeCount + added > nodeLimit) throw new Error(limitMessage);
+        if (node.prefix + levels * step > maximum) throw error("Este bloco não comporta {requested} sub-redes iguais com os prefixos do modo atual.", { requested });
+        if (leafCount + count - 1 > leafLimit) throw limitError();
 
         function mark(path, remaining) {
             if (remaining === 0) return;
@@ -87,15 +89,25 @@ const SubnetPlan = (() => {
         return count;
     }
 
-    function allocate(plan, node, input, nodeCount) {
-        if (node.family !== 4) throw new Error("O planejamento por hosts está disponível para IPv4.");
+    function allocate(plan, node, input, leafCount, kind = "lan") {
+        if (node.family !== 4) throw error("O planejamento por hosts está disponível para IPv4.");
         const parts = input.trim().split(/[\s,;]+/);
-        if (parts.length > nodeLimit || parts.some(value => !/^[1-9]\d{0,9}$/.test(value))) {
-            throw new Error("Informe quantidades inteiras positivas de hosts, separadas por vírgula ou espaço.");
+        if (parts.some(value => !/^[1-9]\d{0,9}$/.test(value))) {
+            throw error("Informe quantidades inteiras positivas de hosts, separadas por vírgula ou espaço.");
         }
+        if (parts.length > leafLimit) throw limitError();
         const aws = node.mode === "aws";
+        if (aws && kind !== "lan") throw error("No modo AWS VPC, use a opção Rede convencional.");
+        if (kind === "point-to-point" && parts.some(value => value !== "2")) {
+            throw error("Informe 2 hosts por enlace ponto a ponto.");
+        }
+        if (kind === "host" && parts.some(value => value !== "1")) {
+            throw error("Informe 1 host por endereço individual.");
+        }
         const minimumSize = aws ? 16n : 4n;
         const allocations = parts.map(value => {
+            if (kind === "point-to-point") return { value, size: 2n };
+            if (kind === "host") return { value, size: 1n };
             const demand = BigInt(value);
             const required = demand + (aws ? 5n : 2n);
             let size = minimumSize;
@@ -105,31 +117,35 @@ const SubnetPlan = (() => {
 
         const required = allocations.reduce((sum, { size }) => sum + size, 0n);
         if (required > node.total) {
-            throw new Error(`As demandas precisam de ${Ip.number.format(required)} endereços. O bloco selecionado tem ${Ip.number.format(node.total)}.`);
+            throw error("As demandas precisam de {required} endereços. O bloco selecionado tem {total}.", { required, total: node.total });
         }
 
         let offset = 0n;
-        let added = 0;
+        const splits = new Set();
+        const demands = new Map();
         for (const { value, size } of allocations) {
             let path = node.path;
             let width = node.total;
             let start = 0n;
             while (width > size) {
-                if (!plan.splits.has(path)) added += 2;
-                if (nodeCount + added > nodeLimit) throw new Error(limitMessage);
-                plan.splits.add(path);
-                plan.demands.delete(path);
+                splits.add(path);
+                if (leafCount + splits.size > leafLimit) throw limitError();
                 width /= 2n;
                 const right = offset >= start + width;
                 path += right ? "1" : "0";
                 if (right) start += width;
             }
-            plan.demands.set(path, value);
+            demands.set(path, value);
             // Maiores blocos primeiro mantêm o próximo início alinhado ao seu tamanho.
             offset += size;
         }
+        for (const path of splits) {
+            plan.splits.add(path);
+            plan.demands.delete(path);
+        }
+        for (const [path, demand] of demands) plan.demands.set(path, demand);
         return allocations.length;
     }
 
-    return { nodeLimit, noteLimit, read, serialize, canSplit, build, join, splitEqual, allocate };
+    return { leafLimit, noteLimit, read, serialize, canSplit, build, join, splitEqual, allocate };
 })();

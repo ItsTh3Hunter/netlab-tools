@@ -2,8 +2,8 @@
 
 const Calculator = (() => {
     const { find, all } = Ui;
-    const storageKey = "subnet-lab-workspace-v1";
-    const saved = Ui.readStorage(storageKey);
+    const { text, write } = I18n;
+    const saved = WorkspaceStorage.load();
     const form = find("#network-form");
     const addressInput = find("#network-address");
     const prefixSelect = find("#network-prefix");
@@ -11,31 +11,16 @@ const Calculator = (() => {
     const error = find("#network-error");
     const pending = find("#network-pending");
     const results = find("#network-results");
+    const planningResults = find("#planning-results");
     const visual = find("#network-visual");
     const undoButton = find("#undo-network");
     const planMethod = find("#plan-method");
+    const planKind = find("#plan-kind");
     const planRequest = find("#plan-request");
     const planTarget = find("#plan-target");
     const planError = find("#plan-error");
-    const overlapInput = find("#overlap-address");
-    const overlapResult = find("#overlap-result");
-    const views = ["graph", "tree", "table"];
-    const drafts = Object.fromEntries([4, 6].map(family => {
-        const entry = saved?.drafts?.[family];
-        const example = Ip.examples[family];
-        return [family, {
-            address: typeof entry?.address === "string" ? entry.address : example.address,
-            prefix: Ip.validPrefix(entry?.prefix, Ip.rules(family, "standard")) ? entry.prefix : example.prefix,
-        }];
-    }));
-    const plans = new Map(Array.isArray(saved?.plans) ? saved.plans
-        .filter(entry => Array.isArray(entry) && typeof entry[0] === "string")
-        .map(([key, plan]) => [key, SubnetPlan.read(plan)]) : []);
-    let family = saved?.family === 6 ? 6 : 4;
-    let mode = saved?.mode === "aws" ? "aws" : "standard";
-    let view = views.includes(saved?.view) ? saved.view : "graph";
-    let filtered = saved?.filtered === true;
-    let activeKey = typeof saved?.activeKey === "string" ? saved.activeKey : "";
+    const { drafts, plans } = saved;
+    let { family, mode, view, filtered, activeKey } = saved;
     let committed;
     let currentPlan;
     let ready = false;
@@ -43,20 +28,12 @@ const Calculator = (() => {
     let timer;
     let useSelectedPrefix = false;
     let graphWidth = 0;
+    const overlap = NetworkComparison.connect(() => ready ? committed.network : null);
 
     function save() {
-        let message = "Salvo neste navegador";
-        try {
-            const data = {
-                drafts, family, mode, view, filtered, activeKey,
-                plans: [...plans].map(([key, plan]) => [key, SubnetPlan.serialize(plan)]),
-            };
-            localStorage.setItem(storageKey, JSON.stringify(data));
-        } catch {
-            message = "Armazenamento indisponível. As mudanças estão nesta sessão.";
-        }
+        const message = WorkspaceStorage.save({ drafts, plans, family, mode, view, filtered, activeKey });
         const status = find("#save-status");
-        if (status.textContent !== message) status.textContent = message;
+        if (status.textContent !== text(message)) write(status, message);
     }
 
     function setUndo(action) {
@@ -78,7 +55,7 @@ const Calculator = (() => {
         for (let prefix = minimum; prefix <= maximum; prefix += step) {
             const size = Ip.total(family, prefix);
             const total = size < 10000n ? Ip.number.format(size) : `2^${Ip.bits[family] - prefix}`;
-            options.push(new Option(`/${prefix} · ${total} ${size === 1n ? "endereço" : "endereços"}`, prefix));
+            options.push(new Option(`/${prefix} · ${total} ${text(size === 1n ? "endereço" : "endereços")}`, prefix));
         }
         const closest = minimum + Math.round((requested - minimum) / step) * step;
         prefixSelect.replaceChildren(...options);
@@ -109,16 +86,19 @@ const Calculator = (() => {
     function invalidate(message = "") {
         ready = false;
         results.hidden = true;
+        planningResults.hidden = true;
+        find("#planning-empty").hidden = false;
         find("#network-hero").replaceChildren();
         find("#network-summary").replaceChildren();
         find("#network-binary").replaceChildren();
         NetworkVisualization.clear();
-        pending.textContent = message;
+        write(pending, message);
         pending.hidden = !message;
         notifyResult();
     }
 
     function renderVisual(focusPath) {
+        if (!visual.offsetWidth) return;
         NetworkVisualization.render(currentPlan, plans.get(activeKey).notes, view, filtered, focusPath);
         graphWidth = visual.offsetWidth;
     }
@@ -131,12 +111,23 @@ const Calculator = (() => {
             planRequest.value = "";
         }
         const vlsm = planMethod.value === "hosts";
-        find("#plan-request-label").textContent = vlsm ? "Hosts por sub-rede" : "Quantidade desejada";
-        planRequest.placeholder = vlsm ? "60, 30, 12" : "8";
+        const choice = vlsm && mode !== "aws";
+        find("#plan-kind-field").hidden = !choice;
+        if (!choice && planKind.value !== "lan") {
+            planKind.value = "lan";
+            planRequest.value = "";
+        }
+        const type = {
+            lan: { label: "Hosts por sub-rede", example: "60, 30, 12", help: text("O menor bloco convencional é /{prefix}.", { prefix: mode === "aws" ? 28 : 30 }) },
+            "point-to-point": { label: "Hosts por enlace", example: "2, 2, 2", help: "Informe 2 para cada enlace /31." },
+            host: { label: "Endereços individuais", example: "1, 1, 1", help: "Informe 1 para cada endereço /32." },
+        }[planKind.value];
+        find("#plan-request-label").textContent = text(vlsm ? type.label : "Quantidade desejada");
+        planRequest.placeholder = vlsm ? type.example : "8";
         planRequest.inputMode = vlsm ? "text" : "numeric";
         find("#plan-hint").textContent = vlsm
-            ? `Separe as quantidades por vírgula. O menor bloco VLSM neste modo é /${mode === "aws" ? 28 : 30}. A ferramenta aloca os maiores blocos primeiro.`
-            : "A ferramenta usa o próximo prefixo que comporta a quantidade pedida em sub-redes iguais.";
+            ? text("Separe as quantidades por vírgula. {help}", { help: type.help })
+            : text("O próximo prefixo divide o bloco em sub-redes iguais. Cada plano admite até {limit} blocos finais.", { limit: SubnetPlan.leafLimit });
     }
 
     function submit({ focus = false, key, recordUndo = true } = {}) {
@@ -151,7 +142,7 @@ const Calculator = (() => {
             ip = Ip.parseAddress(parsed.address, family);
         } catch (exception) {
             invalidate();
-            Ui.setError(error, [addressInput, prefixSelect], addressInput, exception.message, focus);
+            Ui.setError(error, [addressInput, prefixSelect], addressInput, exception, focus);
             save();
             return false;
         }
@@ -178,7 +169,7 @@ const Calculator = (() => {
         } catch (exception) {
             // Mantém o plano salvo para que uma importação antiga não descarte anotações.
             invalidate();
-            Ui.setError(error, [addressInput, prefixSelect], null, exception.message);
+            Ui.setError(error, [addressInput, prefixSelect], null, exception);
             save();
             return false;
         }
@@ -196,15 +187,16 @@ const Calculator = (() => {
 
         pending.hidden = true;
         results.hidden = false;
+        planningResults.hidden = false;
+        find("#planning-empty").hidden = true;
         ready = true;
-        overlapResult.textContent = "";
-        overlapResult.classList.remove("form-error");
-        overlapInput.removeAttribute("aria-invalid");
+        overlap.clear();
         Ui.setError(planError, [planRequest]);
         NetworkSummary.render(network);
+        find("#planning-network").innerHTML = Ui.addressMarkup(network.cidr);
         updatePlanForm();
         renderVisual();
-        if (focus && ip !== network.base) Ui.toast(`O IP informado pertence à rede ${network.cidr}.`);
+        if (focus && ip !== network.base) Ui.toast(text("O IP informado pertence à rede {cidr}.", { cidr: network.cidr }));
         save();
         notifyResult();
         return true;
@@ -253,35 +245,21 @@ const Calculator = (() => {
 
     function share(params, includeNotes) {
         if (!ready) return false;
-        const { network } = committed;
-        const data = SubnetPlan.serialize(plans.get(activeKey), includeNotes);
-        params.set("rede", network.cidr);
-        params.set("modo", network.mode);
-        params.set("vista", view);
-        params.set("divisoes", JSON.stringify(data.splits));
-        if (network.address !== network.base) params.set("endereco", Ip.format(network.address, network.family));
-        if (filtered) params.set("finais", "1");
-        if (data.notes.length) params.set("notas", JSON.stringify(data.notes));
-        if (data.demands.length) params.set("demandas", JSON.stringify(data.demands));
+        NetworkShare.write(params, committed.network, plans.get(activeKey), view, filtered, includeNotes);
         return true;
     }
 
     function restoreLink(params) {
-        const linkMode = params.get("modo") === "aws" ? "aws" : "standard";
-        let network;
+        let link;
         try {
-            network = Ip.parseNetwork(params.get("rede") ?? "", linkMode);
+            link = NetworkShare.read(params);
         } catch (exception) {
             clearTimeout(timer);
             invalidate();
-            Ui.setError(error, [addressInput, prefixSelect], null, `O link não pôde ser carregado. ${exception.message}`);
+            Ui.setError(error, [addressInput, prefixSelect], null, I18n.error("O link não pôde ser carregado. {reason}", { reason: exception }));
             return false;
         }
-        const linkPlan = SubnetPlan.read({
-            splits: Ui.readParamArray(params, "divisoes"),
-            notes: Ui.readParamArray(params, "notas"),
-            demands: Ui.readParamArray(params, "demandas"),
-        });
+        const { network, plan: linkPlan, address } = link;
         const baseKey = networkKey(network);
         const activePlan = plans.get(activeKey);
         const samePlan = activeKey.startsWith(baseKey + "|link|") && activePlan &&
@@ -294,22 +272,12 @@ const Calculator = (() => {
         } catch (exception) {
             const unexpanded = SubnetPlan.read({ notes: [...linkPlan.notes], demands: [...linkPlan.demands] });
             plans.set(key, unexpanded);
-            Ui.toast(exception.message);
+            Ui.toast(exception);
         }
-        let address = Ip.format(network.base, network.family);
-        if (params.has("endereco")) {
-            const input = params.get("endereco");
-            try {
-                const value = Ip.parseAddress(input, network.family);
-                if (value >= network.base && value <= network.last) address = input;
-            } catch {
-                // Links antigos e valores de endereço fora do bloco usam a base.
-            }
-        }
-        view = views.includes(params.get("vista")) ? params.get("vista") : "graph";
-        filtered = params.get("finais") === "1";
+        view = link.view;
+        filtered = link.filtered;
         useSelectedPrefix = false;
-        setFields(network.family, linkMode, address, network.prefix);
+        setFields(network.family, network.mode, address, network.prefix);
         return submit({ key });
     }
 
@@ -351,12 +319,12 @@ const Calculator = (() => {
         const key = networkKey(Ip.parseNetwork(`${example.address}/${example.prefix}`));
         const previousPlan = plans.get(key);
         const previous = { family, mode, address: addressInput.value, prefix: Number(prefixSelect.value), key: activeKey, view, filtered };
-        const previousFields = { method: planMethod.value, request: planRequest.value, target: planTarget.value, overlap: overlapInput.value };
+        const previousFields = { method: planMethod.value, kind: planKind.value, request: planRequest.value, target: planTarget.value, overlap: overlap.input.value };
         plans.set(key, SubnetPlan.read({ notes: [...(previousPlan?.notes ?? [])] }));
         view = "graph";
         filtered = false;
         find("#plan-form").reset();
-        find("#overlap-form").reset();
+        overlap.reset();
         setFields(family, "standard", example.address, example.prefix);
         submit({ key, recordUndo: false });
         NetworkVisualization.setZoom("reset");
@@ -368,8 +336,9 @@ const Calculator = (() => {
             view = previous.view;
             filtered = previous.filtered;
             planMethod.value = previousFields.method;
+            planKind.value = previousFields.kind;
             planRequest.value = previousFields.request;
-            overlapInput.value = previousFields.overlap;
+            overlap.input.value = previousFields.overlap;
             setFields(previous.family, previous.mode, previous.address, previous.prefix);
             if (submit({ key: previous.key || undefined, recordUndo: false }) &&
                 currentPlan.leaves.some(node => node.path === previousFields.target)) {
@@ -401,7 +370,7 @@ const Calculator = (() => {
         try {
             changePlan(plan => {
                 if (button.dataset.action === "split") {
-                    SubnetPlan.splitEqual(plan, node, 2, currentPlan.nodes.length);
+                    SubnetPlan.splitEqual(plan, node, 2, currentPlan.leaves.length);
                     return;
                 }
                 const hasNotes = currentPlan.nodes.some(child => child.path !== path && child.path.startsWith(path) && plan.notes.has(child.path));
@@ -409,7 +378,7 @@ const Calculator = (() => {
                 if (hasNotes) return "As notas das sub-redes continuam salvas. Use Desfazer para voltar a vê-las.";
             }, path);
         } catch (exception) {
-            Ui.toast(exception.message);
+            Ui.toast(exception);
         }
     });
     visual.addEventListener("input", event => {
@@ -420,89 +389,58 @@ const Calculator = (() => {
         else notes.delete(path);
         save();
     });
-    planMethod.addEventListener("change", () => {
+    function updatePlanMethod() {
         planRequest.value = "";
         updatePlanForm();
         Ui.setError(planError, [planRequest]);
-    });
+    }
+    planMethod.addEventListener("change", updatePlanMethod);
+    planKind.addEventListener("change", updatePlanMethod);
     planRequest.addEventListener("input", () => Ui.setError(planError, [planRequest]));
     find("#plan-form").addEventListener("submit", event => {
         event.preventDefault();
         if (!ready) return;
         const node = currentPlan.leaves.find(item => item.path === planTarget.value);
         if (!node) return;
-        const text = planRequest.value.trim();
+        const request = planRequest.value.trim();
         Ui.setError(planError, [planRequest]);
         try {
             changePlan(plan => {
                 if (planMethod.value === "hosts") {
-                    const count = SubnetPlan.allocate(plan, node, text, currentPlan.nodes.length);
-                    return `${count} ${count === 1 ? "demanda alocada" : "demandas alocadas"} no bloco ${node.cidr}.`;
+                    const count = SubnetPlan.allocate(plan, node, request, currentPlan.leaves.length, planKind.value);
+                    return text(count === 1 ? "{count} demanda alocada no bloco {cidr}." : "{count} demandas alocadas no bloco {cidr}.", { count, cidr: node.cidr });
                 }
-                const count = Number(text);
-                if (!/^\d+$/.test(text) || count < 2 || count > SubnetPlan.nodeLimit) {
-                    throw new Error(`Informe uma quantidade inteira de 2 a ${SubnetPlan.nodeLimit}.`);
-                }
-                const actual = SubnetPlan.splitEqual(plan, node, count, currentPlan.nodes.length);
-                return actual === count ? `${actual} sub-redes criadas.` : `Para comportar ${count}, foram criadas ${actual} sub-redes iguais.`;
+                const count = /^\d+$/.test(request) ? Number(request) : NaN;
+                const actual = SubnetPlan.splitEqual(plan, node, count, currentPlan.leaves.length);
+                return text(actual === count ? "{actual} sub-redes criadas." : "Para comportar {count}, foram criadas {actual} sub-redes iguais.", { actual, count });
             });
         } catch (exception) {
-            Ui.setError(planError, [planRequest], planRequest, exception.message, true);
+            Ui.setError(planError, [planRequest], planRequest, exception, true);
         }
     });
 
-    overlapInput.addEventListener("input", () => {
-        overlapInput.removeAttribute("aria-invalid");
-        overlapResult.textContent = "";
-        overlapResult.classList.remove("form-error");
-    });
-    find("#overlap-form").addEventListener("submit", event => {
-        event.preventDefault();
-        if (!ready) return;
-        const primary = committed.network;
-        try {
-            const other = Ip.parseNetwork(overlapInput.value);
-            overlapInput.removeAttribute("aria-invalid");
-            overlapResult.classList.remove("form-error");
-            if (primary.family !== other.family) {
-                overlapResult.textContent = `${primary.cidr} e ${other.cidr} são de versões diferentes e não se sobrepõem.`;
-            } else if (primary.last < other.base || other.last < primary.base) {
-                overlapResult.textContent = `${primary.cidr} e ${other.cidr} não se sobrepõem.`;
-            } else {
-                const first = primary.base > other.base ? primary.base : other.base;
-                const last = primary.last < other.last ? primary.last : other.last;
-                const size = last - first + 1n;
-                overlapResult.textContent = `Sobreposição de ${Ip.number.format(size)} ${size === 1n ? "endereço" : "endereços"}, de ${Ip.format(first, family)} a ${Ip.format(last, family)}.`;
-            }
-        } catch (exception) {
-            overlapInput.setAttribute("aria-invalid", "true");
-            overlapResult.classList.add("form-error");
-            overlapResult.textContent = exception.message;
-            overlapInput.focus();
-        }
-    });
-
-    results.addEventListener("click", event => {
+    function output(event) {
         const command = event.target.closest("[data-output]")?.dataset.output;
         if (!command || !ready) return;
         const { network } = committed;
         if (command === "cidr") Ui.copy(network.cidr, "Copiar CIDR", "CIDR copiado.");
         else if (command === "summary") Ui.copy(NetworkSummary.summaryText(network), "Copiar resumo", "Resumo copiado.");
         else NetworkSummary.exportLeaves(command, network, currentPlan.leaves, plans.get(activeKey).notes);
-    });
+    }
+    results.addEventListener("click", output);
+    find("#plan-export").addEventListener("click", output);
     for (const button of all("[data-example]")) button.addEventListener("click", () => {
         const exampleMode = button.dataset.exampleMode ?? "standard";
         const example = Ip.parseNetwork(button.dataset.example, exampleMode);
         const { address } = Ip.splitCidr(button.dataset.example);
         setFields(example.family, exampleMode, address, example.prefix);
         submit();
-        addressInput.focus({ preventScroll: true });
-        form.scrollIntoView({ block: "start" });
+        window.location.hash = "calculadora";
     });
 
     new ResizeObserver(() => {
         const width = visual.offsetWidth;
-        if (ready && view === "graph" && width && width !== graphWidth) renderVisual();
+        if (ready && visual.dataset.view === "graph" && width && width !== graphWidth) renderVisual();
     }).observe(visual, { box: "border-box" });
 
     function start() {
@@ -511,5 +449,18 @@ const Calculator = (() => {
         submit({ recordUndo: false });
     }
 
-    return { start, ready: () => ready, share, restoreLink };
+    function localize() {
+        fillPrefixes(Number(prefixSelect.value));
+        const example = Ip.examples[family];
+        find("#network-hint code").textContent = `${example.address}/${example.prefix}`;
+        updatePlanForm();
+        if (ready) {
+            NetworkSummary.render(committed.network);
+            const { scrollLeft, scrollTop } = visual;
+            renderVisual();
+            visual.scrollTo(scrollLeft, scrollTop);
+        }
+    }
+
+    return { start, ready: () => ready, share, restoreLink, localize, showPlanning: () => { if (ready) renderVisual(); } };
 })();

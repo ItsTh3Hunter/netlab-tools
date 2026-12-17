@@ -2,6 +2,7 @@
 
 const NetworkSummary = (() => {
     const { find, icon, addressMarkup, addressRange } = Ui;
+    const { text } = I18n;
     const count = value => Ip.number.format(value);
 
     function facts(network) {
@@ -25,13 +26,13 @@ const NetworkSummary = (() => {
             );
         }
         items.push(["Tipo do IP informado", Ip.addressType(address, family), "host"]);
-        return items;
+        return items.map(([label, value, symbol, address]) => [text(label), value, symbol, address]);
     }
 
     function range(network) {
         const usable = network.family === 4 || network.mode === "aws";
         return {
-            label: usable ? "Faixa utilizável" : "Intervalo do bloco",
+            label: text(usable ? "Faixa utilizável" : "Intervalo do bloco"),
             value: addressRange(usable ? network.firstUsable : network.base, usable ? network.lastUsable : network.last, network.family),
         };
     }
@@ -53,8 +54,8 @@ const NetworkSummary = (() => {
         const primary = range(network);
         find("#network-hero").innerHTML = `
             <div class="hero-main">
-                <div><h2>Rede calculada</h2><p class="hero-cidr ip-address">${addressMarkup(network.cidr)}</p></div>
-                <button type="button" class="button button-outline" data-output="cidr">${icon("copy")} Copiar CIDR</button>
+                <div><h2>${text("Rede calculada")}</h2><p class="hero-cidr ip-address">${addressMarkup(network.cidr)}</p></div>
+                <button type="button" class="button button-outline" data-output="cidr">${icon("copy")} ${text("Copiar CIDR")}</button>
             </div>
             <div class="hero-range"><span>${primary.label}</span><code class="ip-address">${addressMarkup(primary.value)}</code></div>`;
         find("#network-summary").innerHTML = facts(network).map(([label, value, symbol, address]) => `
@@ -63,14 +64,14 @@ const NetworkSummary = (() => {
                 <dl><dt>${label}</dt><dd class="${address ? "ip-address " : ""}${value.length > 18 ? "long-value" : ""}">${address ? addressMarkup(value) : value}</dd></dl>
             </div>`).join("");
 
-        find("#network-binary-label").textContent = network.mode === "aws" ? "Binário e endereços reservados na AWS" : "Binário e detalhes da rede";
+        find("#network-binary-label").textContent = text(network.mode === "aws" ? "Binário e endereços reservados na AWS" : "Binário e detalhes da rede");
         find("#network-binary").innerHTML = `
-            <p><span class="network-bits">Bits de rede</span> · <span class="host-bits">Bits variáveis</span></p>
+            <p><span class="network-bits">${text("Bits de rede")}</span> · <span class="host-bits">${text("Bits variáveis")}</span></p>
             <dl>
-                <div><dt>IP informado</dt><dd><code class="binary-groups">${binary(network.address, network)}</code></dd></div>
-                <div><dt>Máscara do prefixo</dt><dd><code class="binary-groups">${binary(network.mask, network)}</code></dd></div>
+                <div><dt>${text("IP informado")}</dt><dd><code class="binary-groups">${binary(network.address, network)}</code></dd></div>
+                <div><dt>${text("Máscara do prefixo")}</dt><dd><code class="binary-groups">${binary(network.mask, network)}</code></dd></div>
             </dl>
-            ${network.mode === "aws" ? `<h3>Endereços reservados na AWS</h3>
+            ${network.mode === "aws" ? `<h3>${text("Endereços reservados na AWS")}</h3>
                 <dl class="reservation-list">${Ip.reservations(network).map(([address, label]) => `
                     <div><dt><code class="ip-address">${addressMarkup(Ip.format(address, network.family))}</code></dt><dd>${label}</dd></div>
                 `).join("")}</dl>` : ""}`;
@@ -82,14 +83,14 @@ const NetworkSummary = (() => {
     function summaryText(network) {
         const { label, value } = range(network);
         const lines = [
-            `Rede ${network.cidr}`,
-            `IPv${network.family} · ${network.mode === "aws" ? "AWS VPC" : "Padrão"}`,
-            `IP informado — ${Ip.format(network.address, network.family)}`,
+            `${text("Rede")} ${network.cidr}`,
+            `IPv${network.family} · ${text(network.mode === "aws" ? "AWS VPC" : "Padrão")}`,
+            `${text("IP informado")} — ${Ip.format(network.address, network.family)}`,
             `${label} — ${value}`,
             ...facts(network).map(([name, fact]) => `${name} — ${fact}`),
         ];
         if (network.mode === "aws") {
-            lines.push("Endereços reservados na AWS");
+            lines.push(text("Endereços reservados na AWS"));
             for (const [address, role] of Ip.reservations(network)) lines.push(`${Ip.format(address, network.family)} — ${role}`);
         }
         return lines.join("\n");
@@ -100,6 +101,7 @@ const NetworkSummary = (() => {
         const columns = ["Bloco final", "Primeiro IP", "Último IP", "Total"];
         if (usable) columns.push("Primeiro utilizável", "Último utilizável", "IPs disponíveis");
         columns.push("Demanda de hosts", "Nota");
+        const headers = columns.map(label => text(label));
         const rows = leaves.map(node => {
             const ip = value => Ip.format(value, node.family);
             const values = [node.cidr, ip(node.base), ip(node.last), String(node.total)];
@@ -113,13 +115,13 @@ const NetworkSummary = (() => {
                 const safe = /^[\s]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) ? `'${value}` : value;
                 return `"${safe.replaceAll('"', '""')}"`;
             };
-            const text = [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
-            Ui.download(`${name}.csv`, "\uFEFF" + text + "\r\n", "text/csv;charset=utf-8");
+            const csv = [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
+            Ui.download(`${name}.csv`, "\uFEFF" + csv + "\r\n", "text/csv;charset=utf-8");
         } else {
             const markdownCell = value => Ui.escape(value).replace(/[\\`*_~|\[\]]/g, "\\$&").replace(/\r?\n/g, " ");
             const row = cells => `| ${cells.map(markdownCell).join(" | ")} |`;
-            const text = [row(columns), row(columns.map(() => "---")), ...rows.map(row)].join("\n");
-            Ui.download(`${name}.md`, text + "\n", "text/markdown;charset=utf-8");
+            const markdown = [row(headers), row(headers.map(() => "---")), ...rows.map(row)].join("\n");
+            Ui.download(`${name}.md`, markdown + "\n", "text/markdown;charset=utf-8");
         }
     }
 
